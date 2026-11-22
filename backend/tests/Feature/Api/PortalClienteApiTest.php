@@ -30,6 +30,7 @@ class PortalClienteApiTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        \Illuminate\Support\Facades\Storage::fake();
         config(['sofia.pagos.cuenta_destino' => '10000067980637', 'sofia.permisos_activos' => true]);
         User::create(['name' => 'Admin', 'username' => 'admin', 'email' => 'admin@otis.com', 'password' => 'secret123']);
         $this->seed(PermisosSeeder::class);
@@ -47,6 +48,12 @@ class PortalClienteApiTest extends TestCase
         $cuota = CuotaContrato::create(['contrato_id' => $contrato->id, 'nro_cuota' => 1, 'fecha_cuota' => today()->addDays(5)->toDateString(), 'monto_bs' => 3000]);
 
         return [$empresa, $contrato, $cuota];
+    }
+
+    /** Declara el pago con su comprobante (obligatorio): va como multipart. */
+    private function pagar(array $datos): \Illuminate\Testing\TestResponse
+    {
+        return $this->post('/api/portal/pagos', $datos + ['comprobante' => \Illuminate\Http\UploadedFile::fake()->create('boucher.pdf', 20, 'application/pdf')], ['Accept' => 'application/json']);
     }
 
     private function pago(array $extra = []): array
@@ -107,7 +114,7 @@ class PortalClienteApiTest extends TestCase
         $this->getJson('/api/portal/cuotas')->assertOk()->assertJsonCount(1, 'data');
         $this->assertSame([$this->contrato->id], collect($this->getJson('/api/portal/cronograma')->json('data'))->pluck('contrato_id')->unique()->all());
         $this->getJson("/api/portal/mantenimientos?contrato_id={$ajeno->id}")->assertOk()->assertJsonCount(0, 'data');
-        $this->postJson('/api/portal/pagos', $this->pago(['cuota_id' => $cuotaAjena->id]))->assertUnprocessable();
+        $this->pagar($this->pago(['cuota_id' => $cuotaAjena->id]))->assertUnprocessable();
         $this->postJson('/api/portal/mantenimientos/solicitar', ['contrato_id' => $ajeno->id, 'descripcion' => 'El ascensor hace ruido'])->assertNotFound();
     }
 
@@ -143,16 +150,16 @@ class PortalClienteApiTest extends TestCase
 
         $this->getJson('/api/portal/pagos/cuenta')->assertOk()->assertJsonPath('data.cuenta_destino', '10000067980637');
         $this->postJson('/api/portal/pagos', [])->assertUnprocessable()->assertJsonValidationErrors(['cuota_id', 'monto_bs', 'fecha_pago', 'nro_transaccion']);
-        $this->postJson('/api/portal/pagos', $this->pago(['monto_bs' => 3500]))->assertUnprocessable()->assertJsonValidationErrors('monto_bs');
-        $this->postJson('/api/portal/pagos', $this->pago(['fecha_pago' => today()->addDay()->toDateString()]))->assertUnprocessable()->assertJsonValidationErrors('fecha_pago');
-        $this->postJson('/api/portal/pagos', $this->pago(['nro_transaccion' => 'x;DROP']))->assertUnprocessable()->assertJsonValidationErrors('nro_transaccion');
+        $this->pagar($this->pago(['monto_bs' => 3500]))->assertUnprocessable()->assertJsonValidationErrors('monto_bs');
+        $this->pagar($this->pago(['fecha_pago' => today()->addDay()->toDateString()]))->assertUnprocessable()->assertJsonValidationErrors('fecha_pago');
+        $this->pagar($this->pago(['nro_transaccion' => 'x;DROP']))->assertUnprocessable()->assertJsonValidationErrors('nro_transaccion');
 
-        $this->postJson('/api/portal/pagos', $this->pago())->assertCreated()->assertJsonPath('data.situacion', 'EN_VERIFICACION');
-        $this->postJson('/api/portal/pagos', $this->pago(['monto_bs' => 500]))->assertUnprocessable()->assertJsonValidationErrors('nro_transaccion');
+        $this->pagar($this->pago())->assertCreated()->assertJsonPath('data.situacion', 'EN_VERIFICACION');
+        $this->pagar($this->pago(['monto_bs' => 500]))->assertUnprocessable()->assertJsonValidationErrors('nro_transaccion');
 
         // Lo que está en verificación ya no queda disponible para pagar otra vez.
-        $this->postJson('/api/portal/pagos', $this->pago(['nro_transaccion' => 'TRX-0002', 'monto_bs' => 2500]))->assertUnprocessable()->assertJsonValidationErrors('monto_bs');
-        $this->postJson('/api/portal/pagos', $this->pago(['nro_transaccion' => 'TRX-0002', 'monto_bs' => 2000]))->assertCreated();
+        $this->pagar($this->pago(['nro_transaccion' => 'TRX-0002', 'monto_bs' => 2500]))->assertUnprocessable()->assertJsonValidationErrors('monto_bs');
+        $this->pagar($this->pago(['nro_transaccion' => 'TRX-0002', 'monto_bs' => 2000]))->assertCreated();
         $this->assertEquals(0, $this->getJson('/api/portal/cuotas')->json('data.0.saldo'));
         $this->getJson('/api/portal/pagos')->assertJsonCount(2, 'data');
     }
@@ -160,7 +167,7 @@ class PortalClienteApiTest extends TestCase
     public function test_financiero_confirma_y_la_cuota_queda_cobrada_o_rechaza_con_motivo(): void
     {
         Sanctum::actingAs($this->cliente);
-        $total = $this->postJson('/api/portal/pagos', $this->pago(['monto_bs' => 3000]))->assertCreated()->json('data.id');
+        $total = $this->pagar($this->pago(['monto_bs' => 3000]))->assertCreated()->json('data.id');
 
         Sanctum::actingAs($this->cliente);
         $this->postJson("/api/pagos-clientes/{$total}/aprobar")->assertForbidden(); // el cliente no verifica sus pagos
@@ -177,7 +184,7 @@ class PortalClienteApiTest extends TestCase
 
         // Un pago rechazado exige motivo y libera el saldo.
         [, , $otraCuota] = [null, null, CuotaContrato::create(['contrato_id' => $this->contrato->id, 'nro_cuota' => 2, 'fecha_cuota' => today()->addMonths(3)->toDateString(), 'monto_bs' => 3000])];
-        $malo = $this->postJson('/api/portal/pagos', $this->pago(['cuota_id' => $otraCuota->id, 'nro_transaccion' => 'TRX-9999']))->json('data.id');
+        $malo = $this->pagar($this->pago(['cuota_id' => $otraCuota->id, 'nro_transaccion' => 'TRX-9999']))->json('data.id');
         Sanctum::actingAs(User::find(1));
         $this->postJson("/api/pagos-clientes/{$malo}/anular")->assertUnprocessable()->assertJsonValidationErrors('motivo_rechazo');
         $this->postJson("/api/pagos-clientes/{$malo}/anular", ['motivo_rechazo' => 'No aparece en el extracto'])->assertOk()->assertJsonPath('data.estado_registro', 'ANL');

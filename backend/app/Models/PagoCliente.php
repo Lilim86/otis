@@ -12,7 +12,7 @@ class PagoCliente extends Auditable
 
     protected $fillable = [
         'empresa_id', 'contrato_id', 'cuota_id', 'user_id', 'monto_bs', 'fecha_pago', 'nro_transaccion',
-        'banco_origen', 'cuenta_destino', 'observacion', 'estado',
+        'banco_origen', 'cuenta_destino', 'observacion', 'estado', 'metodo_pago',
     ];
 
     protected function casts(): array

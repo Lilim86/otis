@@ -7,6 +7,7 @@ use App\Models\Cobranza;
 use App\Services\CobradorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 /** Tesorería revisa lo que mandan los cobradores: aprueba (nace el ingreso) u observa (vuelve al cobrador). */
@@ -45,6 +46,15 @@ class CobrosCobradoresController extends Controller
         $cobranza = $this->servicio->observar(Cobranza::findOrFail($id), $f['motivo'], $request->user());
 
         return response()->json(['message' => 'Cobro devuelto al cobrador con tu observación.', 'data' => $cobranza]);
+    }
+
+    /** El respaldo que subió el cobrador (comprobante QR, boucher o foto del cheque), para revisarlo antes de aprobar. */
+    public function respaldo(string $id)
+    {
+        $cobranza = Cobranza::whereNotNull('situacion_tesoreria')->findOrFail($id);
+        abort_unless($cobranza->respaldo_path && Storage::exists($cobranza->respaldo_path), 404, 'Este cobro no tiene respaldo.');
+
+        return Storage::response($cobranza->respaldo_path, $cobranza->respaldo_nombre ?? 'respaldo');
     }
 
     private function puedeAprobar(Request $request): bool

@@ -10,6 +10,7 @@ use App\Services\ComprobanteService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 /** Portal del cobrador: su ruta, sus cobros con factura y recibo, y el envío a Tesorería. Todo limitado a lo suyo. */
@@ -33,23 +34,35 @@ class CobradorController extends Controller
         $cobros = Cobranza::with(['contrato.empresa', 'contrato.edificio', 'cuota', 'cuentaBancaria.banco'])
             ->where('cobrador_id', $request->user()->persona_id)->whereNotNull('situacion_tesoreria')
             ->when($f['situacion'] ?? null, fn ($q, $s) => $q->where('situacion_tesoreria', $s))
-            ->orderByDesc('fecha_cobro')->orderByDesc('id')->limit(200)->get();
+            ->orderByDesc('fecha_cobro')->orderByDesc('id')->limit(200)->get()
+            ->map(fn (Cobranza $c) => CobradorService::conEstadoDeRespaldo($c));
 
         return response()->json(['data' => $cobros]);
     }
 
     public function registrar(Request $request): JsonResponse
     {
-        $cobranza = $this->servicio->registrar($request->user(), $this->validar($request, true));
+        $datos = $this->validar($request, null);
+        $cobranza = $this->servicio->registrar($request->user(), $datos, $request->file('respaldo'));
 
-        return response()->json(['message' => 'Cobro registrado. Ya puedes ver su factura y su recibo.', 'data' => $this->cargar($cobranza)], 201);
+        return response()->json(['message' => 'Cobro registrado. Ya puedes imprimir su recibo y su factura.', 'data' => $this->cargar($cobranza)], 201);
     }
 
     public function actualizar(Request $request, string $id): JsonResponse
     {
-        $cobranza = $this->servicio->actualizar($this->propio($request, $id), $this->validar($request, false));
+        $cobranza = $this->propio($request, $id);
+        $cobranza = $this->servicio->actualizar($cobranza, $this->validar($request, $cobranza), $request->file('respaldo'));
 
         return response()->json(['data' => $this->cargar($cobranza)]);
+    }
+
+    /** El comprobante QR, el boucher o la foto del cheque que subió el cobrador. */
+    public function respaldo(Request $request, string $id)
+    {
+        $cobranza = $this->propio($request, $id);
+        abort_unless($cobranza->respaldo_path && Storage::exists($cobranza->respaldo_path), 404, 'Este cobro no tiene respaldo.');
+
+        return Storage::response($cobranza->respaldo_path, $cobranza->respaldo_nombre ?? 'respaldo');
     }
 
     public function eliminar(Request $request, string $id): Response
@@ -63,11 +76,21 @@ class CobradorController extends Controller
     public function enviar(Request $request): JsonResponse
     {
         $f = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:200'], 'ids.*' => ['integer']]);
-        $enviados = $this->servicio->enviar($request->user()->persona_id, $f['ids']);
+        ['enviados' => $enviados, 'incompletos' => $incompletos] = $this->servicio->enviar($request->user()->persona_id, $f['ids']);
 
-        abort_if($enviados === 0, 422, 'No hay cobros por enviar entre los elegidos.');
+        if ($enviados === 0) {
+            return response()->json([
+                'message' => $incompletos ? 'Ninguno se envió: a los cobros elegidos les faltan datos o respaldos. Complétalos primero.' : 'No hay cobros por enviar entre los elegidos.',
+                'incompletos' => $incompletos,
+            ], 422);
+        }
 
-        return response()->json(['message' => "Enviaste {$enviados} cobro(s) a Tesorería.", 'enviados' => $enviados]);
+        $mensaje = "Enviaste {$enviados} cobro(s) a Tesorería.";
+        if ($incompletos) {
+            $mensaje .= ' '.count($incompletos).' se quedaron contigo porque les falta algo: complétalos y vuelve a enviarlos.';
+        }
+
+        return response()->json(['message' => $mensaje, 'enviados' => $enviados, 'incompletos' => $incompletos]);
     }
 
     public function comprobante(Request $request, string $id, string $tipo): Response
@@ -79,11 +102,16 @@ class CobradorController extends Controller
         return $comprobantes->pdf($cobranza, $tipo)->stream($comprobantes->nombreArchivo($cobranza, $tipo));
     }
 
-    private function validar(Request $request, bool $nuevo): array
+    /** $actual es null al registrar; al corregir, el cobro que se corrige (si ya tiene respaldo, no hace falta volver a subirlo). */
+    private function validar(Request $request, ?Cobranza $actual): array
     {
         $metodo = $request->input('metodo_pago');
+        $nuevo = $actual === null;
+        $porBanco = in_array($metodo, ['QR', 'TRANSFERENCIA'], true);
+        $faltaArchivo = CobradorService::pideRespaldo($metodo) && ! $actual?->respaldo_path;
+        $queSubir = mb_strtolower(config('sofia.respaldos_pago.'.$metodo, 'el respaldo'));
 
-        return $request->validate([
+        $datos = $request->validate([
             'cuota_id' => [$nuevo ? 'required' : 'prohibited', 'integer'],
             'tipo_cobro' => ['required', Rule::in(array_keys(config('sofia.tipos_cobro')))],
             'metodo_pago' => ['required', Rule::in(array_keys(config('sofia.metodos_pago')))],
@@ -94,15 +122,24 @@ class CobradorController extends Controller
             'nit_facturado' => ['nullable', 'string', 'max:30'],
             'nro_cheque' => [Rule::requiredIf($metodo === 'CHEQUE'), 'nullable', 'string', 'max:30'],
             'banco_cheque' => [Rule::requiredIf($metodo === 'CHEQUE'), 'nullable', 'string', 'max:80'],
-            'nro_transferencia' => [Rule::requiredIf($metodo === 'TRANSFERENCIA'), 'nullable', 'string', 'max:40'],
-            'cuenta_bancaria_id' => [Rule::requiredIf($metodo === 'TRANSFERENCIA'), 'nullable', Rule::exists('cuentas_bancarias', 'id')->whereNull('deleted_at')->where('estado', true)],
+            'nro_transferencia' => [Rule::requiredIf($porBanco), 'nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9\-\/ ]+$/'],
+            'cuenta_bancaria_id' => [Rule::requiredIf($porBanco), 'nullable', Rule::exists('cuentas_bancarias', 'id')->whereNull('deleted_at')->where('estado', true)],
+            // Respaldo: comprobante del QR, boucher de la transferencia o foto del cheque.
+            'respaldo' => [Rule::requiredIf($faltaArchivo), 'nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:4096'],
         ], [
             'nro_cheque.required' => 'Anota el número del cheque.',
             'banco_cheque.required' => 'Anota el banco del cheque.',
-            'nro_transferencia.required' => 'Anota el número de la transferencia.',
-            'cuenta_bancaria_id.required' => 'Elige la cuenta a la que transfirió el cliente.',
+            'nro_transferencia.required' => $metodo === 'QR' ? 'Anota el número de operación del pago QR.' : 'Anota el número de la transferencia.',
+            'nro_transferencia.regex' => 'El número solo lleva letras, números, guiones y barras.',
+            'cuenta_bancaria_id.required' => $metodo === 'QR' ? 'Elige la cuenta del QR al que pagó el cliente.' : 'Elige la cuenta a la que transfirió el cliente.',
+            'respaldo.required' => "Sube {$queSubir}.",
+            'respaldo.mimes' => 'El respaldo debe ser una foto (JPG o PNG) o un PDF.',
+            'respaldo.max' => 'El respaldo no puede pesar más de 4 MB.',
             'fecha_cobro.after_or_equal' => 'La fecha del cobro no puede tener más de 60 días.',
         ]);
+        unset($datos['respaldo']);
+
+        return $datos;
     }
 
     private function propio(Request $request, string $id): Cobranza
@@ -112,6 +149,6 @@ class CobradorController extends Controller
 
     private function cargar(Cobranza $cobranza): Cobranza
     {
-        return $cobranza->refresh()->load(['contrato.empresa', 'contrato.edificio', 'cuota', 'cuentaBancaria.banco']);
+        return CobradorService::conEstadoDeRespaldo($cobranza->refresh()->load(['contrato.empresa', 'contrato.edificio', 'cuota', 'cuentaBancaria.banco']));
     }
 }

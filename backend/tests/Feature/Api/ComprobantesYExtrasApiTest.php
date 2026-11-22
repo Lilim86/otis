@@ -168,7 +168,8 @@ class ComprobantesYExtrasApiTest extends TestCase
     {
         Mail::fake();
         Sanctum::actingAs($this->cliente);
-        $id = $this->postJson('/api/portal/pagos', ['cuota_id' => $this->cuota->id, 'monto_bs' => 3000, 'fecha_pago' => today()->toDateString(), 'nro_transaccion' => 'TRX-888'])->json('data.id');
+        $id = $this->post('/api/portal/pagos', ['metodo_pago' => 'QR', 'cuota_id' => $this->cuota->id, 'monto_bs' => 3000, 'fecha_pago' => today()->toDateString(), 'nro_transaccion' => 'TRX-888',
+            'comprobante' => UploadedFile::fake()->create('captura-qr.png', 20, 'image/png')], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
         $this->get("/api/portal/pagos/{$id}/recibo", ['Accept' => 'application/json'])->assertNotFound(); // aún sin confirmar
 
         Sanctum::actingAs($this->admin);
@@ -178,6 +179,13 @@ class ComprobantesYExtrasApiTest extends TestCase
         Sanctum::actingAs($this->cliente);
         $this->get("/api/portal/pagos/{$id}/recibo")->assertOk()->assertHeader('content-type', 'application/pdf');
         $this->assertTrue(collect($this->getJson('/api/portal/pagos')->json('data'))->firstWhere('id', $id)['recibo_disponible']);
+
+        // El pago QR queda como tal en la cobranza, con el comprobante del cliente como respaldo, y entre sus recibos.
+        $cobranza = \App\Models\PagoCliente::find($id)->cobranza;
+        $this->assertSame('QR', $cobranza->metodo_pago);
+        $this->assertNotNull($cobranza->respaldo_path);
+        $this->getJson('/api/portal/recibos')->assertJsonPath('data.0.id', $cobranza->id)->assertJsonPath('data.0.metodo_pago', 'QR');
+        $this->get("/api/portal/recibos/{$cobranza->id}")->assertOk()->assertHeader('content-type', 'application/pdf');
     }
 
     // -------------------------------------------------------------- firma e informe

@@ -1,0 +1,149 @@
+<?php
+
+namespace App\Services;
+
+use App\Contracts\ClasificadorEmergencias;
+use App\Mail\EmergenciaAsignadaMail;
+use App\Models\Emergencia;
+use App\Models\Personal;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+/**
+ * Despacho de emergencias: clasifica (criticidad, componente y repuesto probables), propone qué técnico
+ * mandar y registra la asignación. La clasificación la hace la implementación de ClasificadorEmergencias
+ * que esté configurada (hoy, reglas; después, el modelo de IA).
+ */
+class DespachoService
+{
+    public function __construct(private ClasificadorEmergencias $clasificador) {}
+
+    /** Guarda en la emergencia lo que sugiere el clasificador. No pisa la criticidad que eligió la persona. */
+    public function clasificar(Emergencia $e): Emergencia
+    {
+        $s = $this->clasificador->clasificar((string) $e->descripcion_fallo, $e->ascensor, (bool) $e->personas_atrapadas);
+
+        $e->forceFill([
+            'criticidad_sugerida' => $s['criticidad'],
+            'componente_sugerido' => $s['componente'],
+            'repuesto_sugerido_id' => $s['repuesto_id'],
+            'confianza_sugerencia' => $s['confianza'],
+            'origen_sugerencia' => $s['origen'],
+        ]);
+        // Personas atrapadas es siempre crítico, aunque se haya elegido otra cosa.
+        $e->criticidad = $e->personas_atrapadas ? 'CRITICA' : ($e->criticidad ?: $s['criticidad']);
+        $e->gravedad = Emergencia::gravedadDe($e->criticidad) ?? $e->gravedad;
+
+        return $e;
+    }
+
+    /** Personal técnico vigente: cargo de técnico y sin fecha de retiro. */
+    private function tecnicos(): Collection
+    {
+        return Personal::with(['zonaBase', 'cargo'])
+            ->where('estado', true)->whereNull('fecha_retiro')
+            ->whereHas('cargo', fn ($q) => $q->whereRaw('LOWER(nombre) LIKE ?', ['%tecnic%']))
+            ->get();
+    }
+
+    /**
+     * Hasta 3 técnicos para la emergencia, en este orden: (a) misma zona base que el ascensor, (b) disponible,
+     * (c) menos emergencias abiertas a su cargo. El stock del repuesto sugerido se informa en el motivo
+     * (es el mismo almacén para todos, así que no cambia el orden).
+     *
+     * @return list<array{id:int, nombre:string, zona:?string, disponible:bool, misma_zona:bool, abiertas:int, motivo:string}>
+     */
+    public function sugerirTecnico(Emergencia $e, int $cuantos = 3): array
+    {
+        $e->loadMissing(['ascensor.zona', 'repuestoSugerido']);
+        $zonaAscensor = $e->ascensor?->zona_id;
+        $abiertas = Emergencia::whereIn('situacion', Emergencia::ABIERTAS)->whereNotNull('tecnico_id')->whereKeyNot($e->id)
+            ->groupBy('tecnico_id')->selectRaw('tecnico_id, count(*) as n')->pluck('n', 'tecnico_id');
+
+        $repuesto = $e->repuestoSugerido;
+        $notaRepuesto = match (true) {
+            ! $repuesto => null,
+            $repuesto->stock > 0 => "repuesto sugerido en almacén ({$repuesto->nombre}: {$repuesto->stock} u.)",
+            default => "sin stock de {$repuesto->nombre}: pedirlo a almacén",
+        };
+
+        return $this->tecnicos()
+            ->map(function (Personal $t) use ($zonaAscensor, $abiertas, $notaRepuesto) {
+                $mismaZona = $zonaAscensor !== null && $t->zona_base_id === $zonaAscensor;
+                $n = (int) ($abiertas[$t->id] ?? 0);
+                $motivo = collect([
+                    $mismaZona ? "misma zona del ascensor ({$t->zonaBase?->nombre})" : ($t->zonaBase ? "sale desde {$t->zonaBase->nombre}" : 'sin zona base registrada'),
+                    $t->disponible ? 'disponible' : 'no disponible ahora',
+                    $n === 0 ? 'sin emergencias abiertas' : "{$n} emergencia(s) abierta(s)",
+                    $notaRepuesto,
+                ])->filter()->implode(' · ');
+
+                return [
+                    'id' => $t->id, 'nombre' => $t->nombre_completo, 'zona' => $t->zonaBase?->nombre,
+                    'disponible' => (bool) $t->disponible, 'misma_zona' => $mismaZona, 'abiertas' => $n,
+                    'motivo' => ucfirst($motivo),
+                ];
+            })
+            ->sortBy([['misma_zona', 'desc'], ['disponible', 'desc'], ['abiertas', 'asc'], ['nombre', 'asc']])
+            ->take($cuantos)->values()->all();
+    }
+
+    /** Asigna el técnico: queda "En Proceso" con la hora de asignación y se le avisa por correo. */
+    public function asignar(Emergencia $e, int $tecnicoId): Emergencia
+    {
+        abort_if($e->situacion === 'Solucionado', 409, 'La emergencia ya está solucionada.');
+        $tecnico = $this->tecnicos()->firstWhere('id', $tecnicoId);
+        if (! $tecnico) {
+            throw ValidationException::withMessages(['tecnico_id' => 'Elige un técnico vigente.']);
+        }
+
+        DB::transaction(function () use ($e, $tecnico) {
+            $e->forceFill(['tecnico_id' => $tecnico->id, 'fecha_asignacion' => now(), 'situacion' => 'En Proceso'])->save();
+        });
+
+        $this->avisar($e->fresh(['ascensor.zona', 'tecnico.usuario']));
+
+        return $e->fresh(['ascensor.zona', 'tecnico.zonaBase', 'repuestoSugerido']);
+    }
+
+    /** El correo no debe frenar el despacho: si falla, queda en el log. */
+    private function avisar(Emergencia $e): void
+    {
+        $correo = $e->tecnico?->usuario?->email ?: $e->tecnico?->correo;
+        if (! $correo) {
+            return;
+        }
+        $criticidad = config("sofia.criticidades.{$e->criticidad}.etiqueta", $e->criticidad);
+
+        try {
+            Mail::to($correo)->send(new EmergenciaAsignadaMail(
+                "Emergencia {$criticidad}: {$e->ascensor?->cliente_edificio}",
+                "Se te asignó una emergencia {$criticidad}",
+                array_filter([
+                    "Ascensor {$e->ascensor?->codigo} · {$e->ascensor?->cliente_edificio}".($e->ascensor?->zona ? " (zona {$e->ascensor->zona->nombre})" : ''),
+                    "Falla reportada: {$e->descripcion_fallo}",
+                    $e->personas_atrapadas ? 'HAY PERSONAS ATRAPADAS: ve de inmediato.' : null,
+                    $e->componente_sugerido ? 'Componente probable: '.config("sofia.componentes.{$e->componente_sugerido}") : null,
+                ]),
+            ));
+        } catch (Throwable $ex) {
+            Log::warning('No se pudo avisar al técnico de la emergencia.', ['emergencia' => $e->id, 'error' => $ex->getMessage()]);
+        }
+    }
+
+    /** Bandeja: emergencias abiertas, de la más crítica a la menos, y dentro de cada una la más antigua primero. */
+    public function bandeja(): Collection
+    {
+        $pesos = collect(config('sofia.criticidades'))->map(fn ($c) => $c['peso']);
+        $caso = 'CASE '.$pesos->map(fn ($p, $c) => "WHEN criticidad = '{$c}' THEN {$p}")->implode(' ').' ELSE 0 END';
+
+        return Emergencia::with(['ascensor.zona', 'tecnico.zonaBase', 'repuestoSugerido'])
+            ->whereIn('situacion', Emergencia::ABIERTAS)
+            ->orderByRaw("{$caso} DESC")->orderBy('created_at')->orderBy('id')
+            ->get();
+    }
+}

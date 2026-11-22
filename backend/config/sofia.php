@@ -40,6 +40,9 @@ return [
         'CASA_PARTICULAR' => 'Casa particular',
         'OFICINAS' => 'Oficinas',
         'HOTEL' => 'Hotel',
+        'HOSPITAL' => 'Hospital / clínica',
+        'EDUCATIVO' => 'Universidad / colegio',
+        'COMERCIAL' => 'Centro comercial / cine',
     ],
 
     'unidades_medida' => ['EQP' => 'Equipo', 'SER' => 'Servicio', 'UND' => 'Unidad', 'KG' => 'Kilogramo', 'LT' => 'Litro', 'MT' => 'Metro', 'GLB' => 'Global'],
@@ -57,7 +60,15 @@ return [
 
     // Portal del cobrador: qué cobra, cómo le pagan y en qué va su rendición ante Tesorería.
     'tipos_cobro' => ['MANTENIMIENTO' => 'Mantenimiento', 'CONTRATO' => 'Contrato y renovación'],
-    'metodos_pago' => ['EFECTIVO' => 'Efectivo', 'CHEQUE' => 'Cheque', 'TRANSFERENCIA' => 'Transferencia'],
+    'metodos_pago' => ['EFECTIVO' => 'Efectivo', 'QR' => 'Pago con QR', 'TRANSFERENCIA' => 'Transferencia', 'CHEQUE' => 'Cheque'],
+    // Respaldo que Tesorería exige para aprobar cada forma de pago (el efectivo se respalda con el recibo firmado).
+    'respaldos_pago' => [
+        'QR' => 'Comprobante del pago QR (captura o recibo del banco)',
+        'TRANSFERENCIA' => 'Boucher o comprobante de la transferencia',
+        'CHEQUE' => 'Foto del cheque',
+    ],
+    // Lo que el cliente puede pagar por su cuenta desde el portal (el efectivo y el cheque los recibe el cobrador).
+    'metodos_pago_portal' => ['QR' => 'Pago con QR', 'TRANSFERENCIA' => 'Transferencia bancaria'],
     'situaciones_tesoreria' => ['PENDIENTE' => 'Por enviar', 'ENVIADO' => 'En Tesorería', 'OBSERVADO' => 'Observado', 'APROBADO' => 'Aprobado'],
 
     'tipos_ingreso' => ['RECIBO_OFICIAL' => 'Recibo oficial de ingreso', 'TRASPASO_EXTRACTO' => 'Traspaso de ingreso (cobro por extracto)'],
@@ -80,15 +91,14 @@ return [
         'banco' => env('PAGOS_BANCO', 'Banco por definir'),
         'titular' => env('PAGOS_TITULAR', 'CGI Bolivia (cuenta de pruebas)'),
         'moneda' => 'BOB',
-        // QR de cobro que ve el cliente en su portal. Cobranzas lo puede reemplazar desde el sistema;
-        // mientras no lo haga se usa este QR de prueba (Banco Unión, monto fijo de Bs 10, uso múltiple).
+        // QR de cobro. El sistema lo genera solo, con el monto de cada cuota (QrCobroService::tarjeta).
+        // Cobranzas puede cambiar estos datos o subir la imagen oficial que le da el banco.
         'qr' => [
-            'imagen' => resource_path('pagos/qr-cobro-prueba.png'),
             'banco' => 'Banco Unión S.A.',
             'cuenta' => '10000067980637',
             'titular' => 'Matthew Flores',
             'glosa' => 'C G I LTDA',
-            'monto' => 10.00,
+            'monto' => null, // sin monto fijo: cada cuota genera su QR con su monto
             'vence' => '2028-11-03',
             'uso_unico' => false,
             'prueba' => true,
@@ -120,6 +130,25 @@ return [
     ],
 
     'tipos_visita' => ['PREVENTIVO' => 'Preventivo', 'CORRECTIVO' => 'Correctivo'],
+
+    // Despacho de emergencias: criticidad (con su peso para ordenar la bandeja) y componente afectado.
+    'criticidades' => [
+        'CRITICA' => ['etiqueta' => 'Crítica', 'descripcion' => 'Personas atrapadas o riesgo para la seguridad', 'peso' => 4, 'gravedad' => 'Crítica'],
+        'ALTA' => ['etiqueta' => 'Alta', 'descripcion' => 'Equipo detenido', 'peso' => 3, 'gravedad' => 'Crítica'],
+        'MEDIA' => ['etiqueta' => 'Media', 'descripcion' => 'Funciona con fallas', 'peso' => 2, 'gravedad' => 'Moderada'],
+        'BAJA' => ['etiqueta' => 'Baja', 'descripcion' => 'Falla menor o estética', 'peso' => 1, 'gravedad' => 'Leve'],
+    ],
+    'componentes' => [
+        'PUERTAS' => 'Puertas',
+        'MOTOR_TRACCION' => 'Motor y tracción',
+        'FRENOS' => 'Frenos',
+        'CONTROL_ELECTRONICO' => 'Control electrónico',
+        'CABLES_POLEAS' => 'Cables y poleas',
+        'BOTONERA_SENALIZACION' => 'Botonera y señalización',
+        'NIVELACION' => 'Nivelación',
+        'OTRO' => 'Otro',
+    ],
+    'situaciones_emergencia' => ['Reportado' => 'Reportado', 'En Proceso' => 'En proceso', 'Solucionado' => 'Solucionado'],
     'situaciones_visita' => ['PROGRAMADA' => 'Programada', 'SOLICITADA' => 'Solicitada por el cliente', 'EN_CURSO' => 'En curso (técnico en sitio)', 'REALIZADA' => 'Realizada', 'REPROGRAMADA' => 'Reprogramada', 'CANCELADA' => 'Cancelada'],
 
     // Quien emite las facturas y recibos (los datos fiscales reales se cargan en el .env).
@@ -146,6 +175,53 @@ return [
     ],
 
     'monedas' => ['BOB' => 'Bolivianos', 'USD' => 'Dólares'],
+
+    // ---------------------------------------------------------------- Recursos humanos (Ley General del Trabajo)
+    'tipos_contrato_laboral' => ['INDEFINIDO' => 'Plazo indefinido', 'PLAZO_FIJO' => 'Plazo fijo', 'EVENTUAL' => 'Eventual / por obra', 'CONSULTOR' => 'Consultor en línea'],
+    'sexos' => ['F' => 'Femenino', 'M' => 'Masculino'],
+    'estados_civiles' => ['SOLTERO' => 'Soltero(a)', 'CASADO' => 'Casado(a)', 'DIVORCIADO' => 'Divorciado(a)', 'VIUDO' => 'Viudo(a)', 'CONVIVIENTE' => 'Unión libre'],
+    'motivos_retiro' => [
+        'RENUNCIA' => 'Renuncia voluntaria',
+        'DESPIDO' => 'Despido sin causa justificada',
+        'DESPIDO_CAUSA' => 'Despido con causa justificada (art. 16 LGT)',
+        'FIN_CONTRATO' => 'Conclusión de contrato',
+        'JUBILACION' => 'Jubilación',
+        'FALLECIMIENTO' => 'Fallecimiento',
+    ],
+    'tipos_asistencia' => ['PRESENTE' => 'Presente', 'FALTA' => 'Falta', 'PERMISO' => 'Permiso', 'VACACION' => 'Vacación', 'LICENCIA' => 'Licencia', 'FERIADO' => 'Feriado'],
+    'tipos_ausencia' => [
+        'VACACION' => 'Vacación',
+        'PERMISO' => 'Permiso personal',
+        'LICENCIA_MEDICA' => 'Licencia médica (baja CNS)',
+        'LICENCIA_MATERNIDAD' => 'Licencia de maternidad',
+        'LICENCIA_PATERNIDAD' => 'Licencia de paternidad',
+        'DUELO' => 'Licencia por duelo',
+        'CUMPLEANOS' => 'Medio día por cumpleaños',
+        'OTRO' => 'Otro',
+    ],
+    'tipos_planilla' => ['SUELDOS' => 'Sueldos y salarios', 'AGUINALDO' => 'Aguinaldo de Navidad'],
+    'rrhh' => [
+        // Salario mínimo nacional vigente: sirve de base para el bono de antigüedad y el RC-IVA. Confirmar cada gestión.
+        'salario_minimo' => (float) env('RRHH_SALARIO_MINIMO', 2750),
+        'horas_mes' => 240,          // 8 h x 30 días: base para el valor de la hora extra
+        'recargo_hora_extra' => 2.0, // la hora extra se paga al doble (art. 55 LGT)
+        'hora_entrada' => '08:30',
+        'tolerancia_minutos' => 10,  // atraso tolerado antes de descontar
+        // Aportes laborales al sistema de pensiones (se descuentan del total ganado).
+        'aportes_laborales' => ['vejez' => 10.0, 'riesgo_comun' => 1.71, 'comision' => 0.5, 'solidario' => 0.5],
+        // Aporte nacional solidario: % sobre lo que pasa cada tramo del total ganado.
+        'aporte_nacional_solidario' => [[13000, 1.0], [25000, 5.0], [35000, 10.0]],
+        // Aportes patronales (los paga la empresa, no se descuentan al trabajador).
+        'aportes_patronales' => ['cns' => 10.0, 'riesgo_profesional' => 1.71, 'provivienda' => 2.0, 'solidario' => 3.0],
+        'rc_iva' => 13.0,            // sobre lo que pasa de 2 salarios mínimos (sin Form. 110)
+        // Bono de antigüedad: % de 3 salarios mínimos según años trabajados (DS 21060 / DS 21137).
+        'bono_antiguedad' => [[2, 5], [5, 11], [8, 18], [11, 26], [15, 34], [20, 42], [25, 50]],
+        // Vacación anual en días hábiles según el año de servicio que se cumple (art. 44 LGT, DS 17288):
+        // del 1.º al 5.º año 15 días, del 6.º al 10.º 20 días y desde el 11.º 30 días.
+        'vacaciones' => [[1, 15], [6, 20], [11, 30]],
+        // Gestiones de vacación que se pueden acumular; lo que no se tomó antes de eso se pierde (prescribe).
+        'vacaciones_acumulables' => 2,
+    ],
 
     // Precios de venta a partir del precio de compra FOB. Los factores se deducen de un solo
     // ejemplo del SOFIA (FOB 10 -> base 18.29 -> cliente 21.39). Hay que confirmarlos con la empresa.

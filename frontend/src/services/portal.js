@@ -30,6 +30,9 @@ export const portal = {
   pedirProducto: (datos) => http.post(`${base}/pedidos`, datos).then((r) => r.data),
   verComprobante: (pagoId) => abrirArchivo(`${base}/pagos/${pagoId}/comprobante`),
   verRecibo: (pagoId) => abrirArchivo(`${base}/pagos/${pagoId}/recibo`),
+  /** Recibos oficiales de todo lo pagado (cobrador en el edificio, QR o transferencia confirmados). */
+  recibos: () => leer('recibos').then((r) => r.data),
+  verReciboCobro: (cobranzaId) => abrirArchivo(`${base}/recibos/${cobranzaId}`),
   verInforme: (visitaId) => abrirArchivo(`${base}/mantenimientos/${visitaId}/informe`),
   /** firma: { ancho, alto, trazos: [[[x, y], ...], ...] } */
   firmar: (visitaId, firma, firmadoPor) => http.post(`${base}/mantenimientos/${visitaId}/firmar`, { ...firma, firmado_por: firmadoPor }).then((r) => r.data.data),

@@ -33,6 +33,9 @@ class Cobranza extends Auditable
         'banco_cheque',
     ];
 
+    /** La ruta interna del archivo no sale en la API: el respaldo se descarga por su propia ruta. */
+    protected $hidden = ['respaldo_path'];
+
     protected function casts(): array
     {
         return ['enviado_en' => 'datetime', 'revisado_en' => 'datetime'];

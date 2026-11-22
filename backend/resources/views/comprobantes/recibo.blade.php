@@ -103,13 +103,15 @@
 {{-- Forma de pago --}}
 <table class="celdas" style="margin-top:3px">
     <tr>
-        <td class="et" width="11%" style="height:20px">EFECTIVO.</td>
-        <td class="lleno centro" width="6%">{{ $x($d['forma']['efectivo']) }}</td>
-        <td class="et centro" width="10%">NRO<br>CHEQUE.</td>
-        <td class="lleno" width="11%">{{ $v($d['forma']['cheque']) }}</td>
+        <td class="et" width="10%" style="height:20px">EFECTIVO.</td>
+        <td class="lleno centro" width="5%">{{ $x($d['forma']['efectivo']) }}</td>
+        <td class="et centro" width="5%">QR</td>
+        <td class="lleno" width="12%">{{ $v($d['forma']['qr']) }}</td>
+        <td class="et centro" width="8%">NRO<br>CHEQUE.</td>
+        <td class="lleno" width="10%">{{ $v($d['forma']['cheque']) }}</td>
         <td class="et centro" width="7%">BANCO</td>
-        <td class="lleno" width="23%">{{ $v($d['forma']['banco']) }}</td>
-        <td class="et centro" width="8%">TRANSF.</td>
+        <td class="lleno" width="15%">{{ $v($d['forma']['banco']) }}</td>
+        <td class="et centro" width="7%">TRANSF.</td>
         <td class="lleno">{{ $v($d['forma']['transferencia']) }}</td>
     </tr>
 </table>
@@ -154,8 +156,13 @@
 {{-- Firmas y nota --}}
 <table class="celdas" style="margin-top:3px">
     <tr>
-        <td class="firma" width="50%">FIRMA EJECUTIVO DE COBRANZAS</td>
-        <td class="firma" width="50%">FIRMA O SELLO DE CLIENTE.</td>
+        <td class="firma" width="42%">@if($d['cobrador'])<span class="lleno" style="font-weight:normal">{{ $d['cobrador'] }}</span><br>@endif FIRMA EJECUTIVO DE COBRANZAS</td>
+        <td class="centro" width="16%" style="vertical-align:middle">
+            @if($d['verificacion'])
+                <img src="{{ $d['verificacion'] }}" style="width:44px;height:44px"><div style="font-size:5.5px">Verificación digital</div>
+            @endif
+        </td>
+        <td class="firma" width="42%">FIRMA O SELLO DE CLIENTE.</td>
     </tr>
 </table>
 <div class="nota"><strong>NOTAS:</strong> Cualquier borrón, alteración y/o rectificación ANULA este documento.<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Por cada pago exija su recibo oficial de cobranzas.</div>

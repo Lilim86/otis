@@ -21,7 +21,7 @@ class PlanillaService
                 }
 
                 return [
-                    'personal_id' => $d['personal_id'], 'haber_basico_bs' => $haber,
+                    'personal_id' => $d['personal_id'], 'haber_basico_bs' => $haber, 'total_ganado_bs' => $haber,
                     'descuentos_bs' => $descuentos, 'liquido_bs' => round($haber - $descuentos, 2),
                 ];
             }, $detalles);

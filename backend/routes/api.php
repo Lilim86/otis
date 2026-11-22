@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\AccesoController;
 use App\Http\Controllers\Api\AlmacenController;
 use App\Http\Controllers\Api\AscensorController;
+use App\Http\Controllers\Api\AsistenciaController;
+use App\Http\Controllers\Api\AusenciaController;
 use App\Http\Controllers\Api\BancoController;
 use App\Http\Controllers\Api\CargoController;
 use App\Http\Controllers\Api\CatalogoController;
@@ -114,6 +116,7 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo) {
         Route::post('cobros/enviar', [CobradorController::class, 'enviar'])->middleware('throttle:20,1');
         Route::put('cobros/{id}', [CobradorController::class, 'actualizar'])->whereNumber('id');
         Route::delete('cobros/{id}', [CobradorController::class, 'eliminar'])->whereNumber('id');
+        Route::get('cobros/{id}/respaldo', [CobradorController::class, 'respaldo'])->whereNumber('id');
         Route::get('cobros/{id}/{tipo}', [CobradorController::class, 'comprobante'])->whereNumber('id');
     });
 
@@ -140,6 +143,8 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo) {
         Route::post('pagos', [PortalClienteController::class, 'pagar'])->middleware('throttle:20,1');
         Route::get('pagos/{id}/comprobante', [PortalClienteController::class, 'comprobantePago']);
         Route::get('pagos/{id}/recibo', [PortalClienteController::class, 'reciboPago']);
+        Route::get('recibos', [PortalClienteController::class, 'recibos']);
+        Route::get('recibos/{id}', [PortalClienteController::class, 'recibo'])->whereNumber('id');
         Route::get('mantenimientos/{id}/informe', [PortalClienteController::class, 'informeVisita']);
         Route::post('mantenimientos/{id}/firmar', [PortalClienteController::class, 'firmar'])->middleware('throttle:20,1');
         Route::get('catalogo', [PortalCatalogoController::class, 'catalogo']);
@@ -200,6 +205,12 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo) {
     $modulo('clasificadores-tecnicos', ClasificadorTecnicoController::class);
     $modulo('mantenimientos', MantenimientoController::class);
     $modulo('ascensores', AscensorController::class);
+    // Despacho de emergencias (antes del CRUD para que "bandeja" no se tome como un {id}).
+    Route::middleware('permiso')->group(function () {
+        Route::get('emergencias/bandeja', [EmergenciaController::class, 'bandeja']);
+        Route::get('emergencias/{id}/candidatos', [EmergenciaController::class, 'candidatos'])->whereNumber('id');
+        Route::post('emergencias/{id}/asignar', [EmergenciaController::class, 'asignar'])->whereNumber('id');
+    });
     $modulo('emergencias', EmergenciaController::class);
     Route::post('equipos/calcular-precios', [EquipoController::class, 'calcularPrecios']);
     $modulo('equipos', EquipoController::class, true);
@@ -222,7 +233,19 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo) {
     $modulo('visitas-mantenimiento', VisitaMantenimientoController::class);
     $modulo('pagos-clientes', PagoClienteController::class, true);
     $modulo('profesiones', ProfesionController::class);
+    // Recursos humanos: legajo y finiquito, asistencia, vacaciones/permisos/licencias y planillas.
+    Route::middleware('permiso')->group(function () {
+        Route::get('personal/{id}/legajo', [PersonalController::class, 'legajo'])->whereNumber('id');
+        Route::get('personal/{id}/finiquito', [PersonalController::class, 'finiquito'])->whereNumber('id');
+        Route::put('personal/{id}/retiro', [PersonalController::class, 'retiro'])->whereNumber('id');
+        Route::post('planillas/generar', [PlanillaController::class, 'generar']);
+        Route::get('planillas/{id}/pdf', [PlanillaController::class, 'pdf'])->whereNumber('id');
+        Route::get('planillas/{id}/boletas', [PlanillaController::class, 'boletas'])->whereNumber('id');
+        Route::patch('planillas/{id}/detalles/{detalle}', [PlanillaController::class, 'ajustarFila'])->whereNumber(['id', 'detalle']);
+    });
     $modulo('personal', PersonalController::class);
+    $modulo('asistencias', AsistenciaController::class);
+    $modulo('ausencias', AusenciaController::class, true);
     $modulo('personas', PersonaController::class, true);
     $modulo('planillas', PlanillaController::class, true);
     $modulo('contratos-tecnicos', ContratoTecnicoController::class, true);
@@ -264,6 +287,7 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo) {
         Route::get('/', [CobrosCobradoresController::class, 'index']);
         Route::post('{id}/aprobar', [CobrosCobradoresController::class, 'aprobar'])->whereNumber('id');
         Route::post('{id}/observar', [CobrosCobradoresController::class, 'observar'])->whereNumber('id');
+        Route::get('{id}/respaldo', [CobrosCobradoresController::class, 'respaldo'])->whereNumber('id');
     });
     $modulo('ingresos-tesoreria', IngresoTesoreriaController::class, true);
     $modulo('traspasos-cuentas', TraspasoCuentaController::class, true);

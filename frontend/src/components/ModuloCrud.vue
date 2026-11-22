@@ -135,10 +135,12 @@ const modal = ref(false)
 const editando = ref(null)
 const guardando = ref(false)
 const opciones = reactive({}) // opciones de los selects remotos, por campo
+const tarjeta = ref(null) // { titulo, lineas: [], tono: 'rojo'|'naranja'|'amarillo'|'gris' } tras guardar
 
 function vaciarFormulario(fila = null) {
   for (const c of campos.value) {
     let valor = fila ? (c.valorInicial?.(fila) ?? fila[c.clave] ?? '') : (c.defecto ?? '')
+    if (c.tipo === 'casilla') valor = Boolean(fila ? fila[c.clave] : c.defecto)
     if (c.arreglo && Array.isArray(valor)) valor = valor[0] ?? '' // un solo valor que la API recibe como lista
     // datetime-local necesita AAAA-MM-DDTHH:mm
     form[c.clave] = c.tipo === 'fechahora' && valor ? String(valor).replace(' ', 'T').slice(0, 16) : valor
@@ -207,8 +209,9 @@ async function guardar() {
     const datos = Object.fromEntries(
       campos.value.filter((c) => visibleEn(c) && !c.soloFormulario).map((c) => [c.clave, c.arreglo ? (form[c.clave] === '' ? [] : [form[c.clave]]) : form[c.clave] === '' ? null : form[c.clave]]),
     )
-    if (editando.value) await servicio.actualizar(editando.value, datos)
-    else await servicio.crear(datos)
+    const registro = editando.value ? await servicio.actualizar(editando.value, datos) : await servicio.crear(datos)
+    // El módulo puede mostrar una tarjeta con lo que calculó el servidor (p. ej. la sugerencia del despacho).
+    tarjeta.value = props.modulo.tarjetaTrasGuardar?.(registro, !!editando.value) ?? null
     modal.value = false
     avisar('ok', editando.value ? 'Cambios guardados.' : 'Registro creado.')
     await cargar(editando.value ? meta.value.current_page : 1)
@@ -221,7 +224,7 @@ async function guardar() {
   }
 }
 
-const tipoInput = (campo) => ({ email: 'email', fecha: 'date', fechahora: 'datetime-local', numero: 'number' })[campo.tipo] ?? 'text'
+const tipoInput = (campo) => ({ email: 'email', fecha: 'date', fechahora: 'datetime-local', numero: 'number', hora: 'time' })[campo.tipo] ?? 'text'
 </script>
 
 <template>
@@ -255,6 +258,14 @@ const tipoInput = (campo) => ({ email: 'email', fecha: 'date', fechahora: 'datet
       <span>{{ aviso.texto }}</span>
       <button class="font-bold" aria-label="Cerrar aviso" @click="avisar('', '')">×</button>
     </p>
+
+    <div v-if="tarjeta" class="mt-3 flex items-start justify-between gap-3 rounded-lg border-l-4 bg-white p-4 shadow-sm" :class="{ rojo: 'border-rose-500', naranja: 'border-orange-500', amarillo: 'border-amber-400', gris: 'border-slate-400' }[tarjeta.tono] ?? 'border-oro-500'" role="status">
+      <div>
+        <p class="font-semibold text-marca-900">{{ tarjeta.titulo }}</p>
+        <p v-for="l in tarjeta.lineas" :key="l" class="text-sm text-slate-600">{{ l }}</p>
+      </div>
+      <button class="font-bold text-slate-400 hover:text-slate-600" aria-label="Cerrar sugerencia" @click="tarjeta = null">×</button>
+    </div>
 
     <!-- Filtros -->
     <div class="mt-4 flex flex-wrap items-end gap-3 rounded-lg bg-white p-3 shadow-sm">
@@ -356,11 +367,17 @@ const tipoInput = (campo) => ({ email: 'email', fecha: 'date', fechahora: 'datet
         <section v-for="seccion in modulo.secciones" :key="seccion.titulo" class="mt-5">
           <h3 class="border-b border-slate-200 pb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">{{ seccion.titulo }}</h3>
           <div class="mt-3 grid gap-4 sm:grid-cols-2">
-            <label v-for="campo in seccion.campos.filter(visibleEn)" :key="campo.clave" class="block text-sm" :class="campo.tipo === 'textarea' ? 'sm:col-span-2' : ''">
-              <span class="text-slate-600">{{ campo.etiqueta }}<span v-if="campo.requerido" class="text-red-600"> *</span></span>
+            <label v-for="campo in seccion.campos.filter(visibleEn)" :key="campo.clave" class="block text-sm" :class="campo.tipo === 'textarea' || campo.tipo === 'casilla' ? 'sm:col-span-2' : ''">
+              <span v-if="campo.tipo === 'casilla'" class="flex items-center gap-2 rounded border border-slate-300 px-3 py-2.5" :class="form[campo.clave] && campo.alerta ? 'border-rose-400 bg-rose-50' : ''">
+                <input v-model="form[campo.clave]" type="checkbox" class="size-4 rounded border-slate-300" />
+                <span class="font-medium text-slate-700">{{ campo.etiqueta }}</span>
+                <span v-if="campo.ayuda" class="text-xs text-slate-500">· {{ campo.ayuda }}</span>
+              </span>
+              <span v-else class="text-slate-600">{{ campo.etiqueta }}<span v-if="campo.requerido" class="text-red-600"> *</span></span>
 
+              <template v-if="campo.tipo === 'casilla'" />
               <select
-                v-if="campo.tipo === 'select'"
+                v-else-if="campo.tipo === 'select'"
                 v-model="form[campo.clave]"
                 :disabled="campo.remoto?.depende && !form[campo.remoto.depende]"
                 class="mt-1 w-full rounded border border-slate-300 px-3 py-2 focus:border-oro-500 focus:outline-none disabled:bg-slate-100"

@@ -10,7 +10,7 @@ class Planilla extends Auditable
 
     protected $table = 'planillas';
 
-    protected $fillable = ['periodo', 'tipo', 'regional_id', 'total_haberes_bs', 'total_descuentos_bs', 'total_liquido_bs', 'observacion'];
+    protected $fillable = ['periodo', 'tipo', 'regional_id', 'total_haberes_bs', 'total_descuentos_bs', 'total_liquido_bs', 'total_patronal_bs', 'observacion'];
 
     public function regional()
     {

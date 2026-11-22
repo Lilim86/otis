@@ -48,12 +48,29 @@ export const comprobantes = {
 export const informeVisitaPdf = (visitaId) => abrirArchivo(`/api/visitas-mantenimiento/${visitaId}/informe`)
 export const comprobantePagoCliente = (pagoId) => abrirArchivo(`/api/pagos-clientes/${pagoId}/comprobante`)
 
+// ---- Recursos humanos -----------------------------------------------------------
+export const documentosRrhh = {
+  planilla: (id) => abrirArchivo(`/api/planillas/${id}/pdf`),
+  boletas: (id) => abrirArchivo(`/api/planillas/${id}/boletas`),
+  /** params: { fecha, motivo } para la simulación; si ya se retiró, sale el finiquito real. */
+  finiquito: (personalId, params) => abrirArchivo(`/api/personal/${personalId}/finiquito`, params),
+}
+
 // ---- QR de cobro (lo administra Cobranzas y lo ve el cliente en su portal) -------
 export const qrCobro = {
   datos: () => http.get('/api/pagos-qr').then((r) => r.data.data),
-  /** URL local (blob) de la imagen: la ruta exige sesión, así que no sirve un <img src> directo. */
-  imagen: async () => URL.createObjectURL((await pedirArchivo('/api/pagos-qr/imagen')).data),
-  descargar: () => bajarArchivo('/api/pagos-qr/imagen', 'QR-pago-CGI.png'),
+  /**
+   * URL local (blob) de la imagen: la ruta exige sesión, así que no sirve un <img src> directo.
+   * Con `{ monto, ref }` el sistema genera el QR de ese cobro; sin nada, el QR general de la empresa.
+   */
+  imagen: async (params) => URL.createObjectURL((await pedirArchivo('/api/pagos-qr/imagen', params)).data),
+  descargar: async (params) => {
+    const { data } = await pedirArchivo('/api/pagos-qr/imagen', params)
+    const extension = data.type.includes('svg') ? 'svg' : data.type.includes('jpeg') ? 'jpg' : 'png'
+    const url = URL.createObjectURL(data)
+    Object.assign(document.createElement('a'), { href: url, download: `QR-pago-CGI${params?.ref ? `-${params.ref.replace(/[^A-Za-z0-9-]+/g, '-')}` : ''}.${extension}` }).click()
+    liberarLuego(url)
+  },
   /** datos: { banco, cuenta, titular, glosa, monto, vence, uso_unico, prueba, qr (File opcional) } */
   guardar: (datos) => {
     const form = new FormData()

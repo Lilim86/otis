@@ -15,7 +15,9 @@ use App\Models\User;
 use App\Services\ComprobanteService;
 use Database\Seeders\PermisosSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -38,6 +40,7 @@ class CobradorPortalApiTest extends TestCase
     {
         parent::setUp();
         Carbon::setTestNow('2026-11-16 15:00:00');
+        Storage::fake();
         config(['sofia.permisos_activos' => true]);
         User::create(['name' => 'Admin', 'username' => 'admin', 'email' => 'admin@otis.com', 'password' => 'secret123']);
         $this->seed(PermisosSeeder::class);
@@ -77,9 +80,15 @@ class CobradorPortalApiTest extends TestCase
     {
         Sanctum::actingAs($this->cobrador);
 
-        return $this->postJson('/api/cobrador/cobros', $datos + [
+        // Multipart: el respaldo (comprobante QR, boucher o foto del cheque) viaja como archivo.
+        return $this->post('/api/cobrador/cobros', $datos + [
             'cuota_id' => $this->cuota->id, 'tipo_cobro' => 'MANTENIMIENTO', 'metodo_pago' => 'EFECTIVO', 'monto' => 1500, 'fecha_cobro' => '2026-11-16', 'nro_recibo' => '000501',
-        ]);
+        ], ['Accept' => 'application/json']);
+    }
+
+    private function foto(string $nombre = 'respaldo.jpg'): UploadedFile
+    {
+        return UploadedFile::fake()->create($nombre, 30, str_ends_with($nombre, '.png') ? 'image/png' : 'image/jpeg');
     }
 
     private function enviar(int ...$ids): TestResponse
@@ -136,17 +145,100 @@ class CobradorPortalApiTest extends TestCase
         $this->getJson('/api/cobrador/ruta')->assertJsonCount(0, 'data.paradas')->assertJsonCount(1, 'data.al_dia');
     }
 
-    public function test_cada_metodo_pide_sus_datos(): void
+    public function test_cada_metodo_pide_sus_datos_y_su_respaldo(): void
     {
-        $this->cobrar(['metodo_pago' => 'CHEQUE'])->assertUnprocessable()->assertJsonValidationErrors(['nro_cheque', 'banco_cheque']);
-        $this->cobrar(['metodo_pago' => 'TRANSFERENCIA'])->assertUnprocessable()->assertJsonValidationErrors(['nro_transferencia', 'cuenta_bancaria_id']);
+        $this->cobrar(['metodo_pago' => 'CHEQUE'])->assertUnprocessable()->assertJsonValidationErrors(['nro_cheque', 'banco_cheque', 'respaldo']);
+        $this->cobrar(['metodo_pago' => 'TRANSFERENCIA'])->assertUnprocessable()->assertJsonValidationErrors(['nro_transferencia', 'cuenta_bancaria_id', 'respaldo']);
+        $this->cobrar(['metodo_pago' => 'QR'])->assertUnprocessable()->assertJsonValidationErrors(['nro_transferencia', 'cuenta_bancaria_id', 'respaldo']);
+        // El efectivo se respalda con el recibo firmado: no pide archivo.
+        $this->cobrar(['monto' => 100])->assertCreated()->assertJsonPath('data.faltantes', []);
+        $this->cobrar(['metodo_pago' => 'CHEQUE', 'nro_cheque' => '1', 'banco_cheque' => 'BNB', 'respaldo' => UploadedFile::fake()->create('virus.exe', 5)])
+            ->assertUnprocessable()->assertJsonValidationErrors('respaldo');
 
-        $id = $this->cobrar(['metodo_pago' => 'CHEQUE', 'nro_cheque' => '0045821', 'banco_cheque' => 'BNB', 'nro_transferencia' => 'IGNORADO'])->assertCreated()->json('data.id');
+        $id = $this->cobrar(['metodo_pago' => 'CHEQUE', 'monto' => 400, 'nro_cheque' => '0045821', 'banco_cheque' => 'BNB', 'nro_transferencia' => 'IGNORADO', 'respaldo' => $this->foto('cheque.jpg')])
+            ->assertCreated()->assertJsonPath('data.tiene_respaldo', true)->json('data.id');
         $cobranza = Cobranza::find($id);
         $this->assertNull($cobranza->comprobante_deposito);
+        Storage::assertExists($cobranza->respaldo_path);
+        $this->assertArrayNotHasKey('respaldo_path', $cobranza->toArray());
 
         $forma = app(ComprobanteService::class)->datos($cobranza, 'recibo')['forma'];
-        $this->assertSame(['efectivo' => false, 'cheque' => '0045821', 'banco' => 'BNB', 'transferencia' => null], $forma);
+        $this->assertSame(['efectivo' => false, 'qr' => null, 'cheque' => '0045821', 'banco' => 'BNB', 'transferencia' => null], $forma);
+    }
+
+    public function test_cobro_con_qr_queda_en_el_recibo_y_su_respaldo_se_puede_ver(): void
+    {
+        $id = $this->cobrar(['metodo_pago' => 'QR', 'nro_transferencia' => 'QR-778899', 'cuenta_bancaria_id' => $this->cuenta->id, 'respaldo' => $this->foto('captura-qr.png')])
+            ->assertCreated()->json('data.id');
+
+        $datos = app(ComprobanteService::class)->datos(Cobranza::find($id), 'recibo');
+        $this->assertSame('QR-778899', $datos['forma']['qr']);
+        $this->assertNull($datos['forma']['transferencia']);
+        $this->assertSame('Rojas Ana', $datos['cobrador']);
+        $this->assertStringStartsWith('data:image/svg+xml;base64,', $datos['verificacion']);
+
+        $this->get("/api/cobrador/cobros/{$id}/respaldo")->assertOk();
+        $this->get("/api/cobrador/cobros/{$id}/recibo")->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        Sanctum::actingAs($this->tesoreria);
+        $this->get("/api/ingresos-tesoreria/cobradores/{$id}/respaldo")->assertOk();
+    }
+
+    public function test_lo_incompleto_no_se_envia_ni_se_aprueba(): void
+    {
+        $completo = $this->cobrar(['monto' => 500])->json('data.id');
+        $id = $this->cobrar(['monto' => 500, 'metodo_pago' => 'TRANSFERENCIA', 'nro_transferencia' => 'TRX-1', 'cuenta_bancaria_id' => $this->cuenta->id, 'respaldo' => $this->foto()])->json('data.id');
+        // Se perdió el boucher (p. ej. lo borraron del servidor): el cobro queda incompleto.
+        Cobranza::find($id)->forceFill(['respaldo_path' => null])->save();
+
+        $this->getJson('/api/cobrador/cobros')->assertJsonPath('data.0.faltantes.0', 'Falta subir: boucher o comprobante de la transferencia.');
+        $r = $this->enviar($completo, $id)->assertOk()->assertJsonPath('enviados', 1)->assertJsonPath('incompletos.0.id', $id);
+        $this->assertStringContainsString('1 se quedaron contigo', $r->json('message'));
+        $this->enviar($id)->assertUnprocessable()->assertJsonPath('incompletos.0.id', $id);
+        $this->assertSame('PENDIENTE', Cobranza::find($id)->situacion_tesoreria);
+
+        // Aunque llegara a Tesorería, sin respaldo no se aprueba.
+        Cobranza::find($id)->forceFill(['situacion_tesoreria' => 'ENVIADO'])->save();
+        Sanctum::actingAs($this->tesoreria);
+        $enBandeja = collect($this->getJson('/api/ingresos-tesoreria/cobradores')->json('data.0.cobros'))->firstWhere('id', $id);
+        $this->assertSame(['Falta subir: boucher o comprobante de la transferencia.'], $enBandeja['faltantes']);
+        $this->postJson("/api/ingresos-tesoreria/cobradores/{$id}/aprobar", ['cuenta_bancaria_id' => $this->cuenta->id])->assertUnprocessable()->assertJsonValidationErrors('respaldo');
+        $this->assertNull(IngresoTesoreria::where('cobranza_id', $id)->first());
+
+        // Observado, el cobrador sube el boucher y ya se puede aprobar.
+        $this->postJson("/api/ingresos-tesoreria/cobradores/{$id}/observar", ['motivo' => 'Falta el boucher de la transferencia.'])->assertOk();
+        Sanctum::actingAs($this->cobrador);
+        $this->post("/api/cobrador/cobros/{$id}", ['_method' => 'PUT', 'tipo_cobro' => 'MANTENIMIENTO', 'metodo_pago' => 'TRANSFERENCIA', 'monto' => 500, 'fecha_cobro' => '2026-11-16',
+            'nro_transferencia' => 'TRX-1', 'cuenta_bancaria_id' => $this->cuenta->id, 'respaldo' => $this->foto('boucher.jpg')], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('data.faltantes', []);
+        $this->enviar($id)->assertOk()->assertJsonPath('enviados', 1);
+        Sanctum::actingAs($this->tesoreria);
+        $this->postJson("/api/ingresos-tesoreria/cobradores/{$id}/aprobar", ['cuenta_bancaria_id' => $this->cuenta->id])->assertOk();
+    }
+
+    public function test_pasar_a_efectivo_borra_el_respaldo_que_ya_no_corresponde(): void
+    {
+        $id = $this->cobrar(['metodo_pago' => 'QR', 'nro_transferencia' => 'QR-1', 'cuenta_bancaria_id' => $this->cuenta->id, 'respaldo' => $this->foto()])->json('data.id');
+        $ruta = Cobranza::find($id)->respaldo_path;
+
+        $this->putJson("/api/cobrador/cobros/{$id}", ['tipo_cobro' => 'MANTENIMIENTO', 'metodo_pago' => 'EFECTIVO', 'monto' => 1500, 'fecha_cobro' => '2026-11-16'])->assertOk()->assertJsonPath('data.tiene_respaldo', false);
+
+        Storage::assertMissing($ruta);
+        $this->assertNull(Cobranza::find($id)->comprobante_deposito);
+    }
+
+    public function test_el_qr_se_genera_con_el_monto_de_la_cuota(): void
+    {
+        Sanctum::actingAs($this->cobrador);
+
+        $r = $this->get('/api/pagos-qr/imagen?monto=1500&ref=C-A%20CUOTA%201')->assertOk()->assertHeader('content-type', 'image/svg+xml');
+        $svg = $r->getContent();
+        $this->assertStringContainsString('Monto:1,500.00 Bs.', $svg);
+        $this->assertStringContainsString('Ref: C-A CUOTA 1', $svg);
+        $this->assertStringContainsString('Cta:'.config('sofia.pagos.qr.cuenta'), $svg);
+
+        $this->getJson('/api/pagos-qr/imagen?ref=<script>')->assertUnprocessable();
+        // Sin monto: el QR general de la empresa, con monto libre.
+        $this->assertStringContainsString('Monto:Libre', $this->get('/api/pagos-qr/imagen')->getContent());
     }
 
     public function test_no_puede_cobrar_de_un_edificio_ajeno_ni_mas_de_lo_que_se_debe(): void

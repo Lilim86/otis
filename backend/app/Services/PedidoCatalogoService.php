@@ -96,7 +96,7 @@ class PedidoCatalogoService
                     'Atender hasta: '.$pedido->fecha_compromiso->format('d/m/Y').' ('.self::DIAS_HABILES.' días hábiles). Ya está en tu agenda.',
                     ...($pedido->observaciones ? ["Observaciones: {$pedido->observaciones}"] : []),
                 ],
-                rtrim((string) config('sofia.url_sistema'), '/').'/modulos/pedidos-catalogo',
+                rtrim((string) config('sofia.url_sistema'), '/').'/sistema/modulos/pedidos-catalogo',
                 'Ver pedidos',
             ));
             $pedido->update(['notificado_correo' => true]);

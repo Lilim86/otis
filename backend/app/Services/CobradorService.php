@@ -8,8 +8,10 @@ use App\Models\Edificio;
 use App\Models\IngresoTesoreria;
 use App\Models\User;
 use App\Services\Ingenieria\RutasService;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -123,9 +125,9 @@ class CobradorService
     }
 
     /** Registra lo que el cobrador cobró en el edificio y emite su factura. Queda "por enviar" a Tesorería. */
-    public function registrar(User $usuario, array $datos): Cobranza
+    public function registrar(User $usuario, array $datos, ?UploadedFile $respaldo = null): Cobranza
     {
-        return DB::transaction(function () use ($usuario, $datos) {
+        return DB::transaction(function () use ($usuario, $datos, $respaldo) {
             [$cuota, $saldo] = $this->cuotaDelCobrador($usuario->persona_id, (int) $datos['cuota_id']);
             $this->exigirSaldo((float) $datos['monto'], $saldo);
             $empresa = $cuota->contrato->empresa;
@@ -140,6 +142,7 @@ class CobradorService
                 'estado' => false, // pagado recién cuando Tesorería lo aprueba
             ]);
             $cobranza->forceFill(['situacion_tesoreria' => 'PENDIENTE'])->save();
+            $this->guardarRespaldo($cobranza, $respaldo);
 
             // Con la factura emitida, la cuota deja de estar solo "pendiente".
             if ($cuota->estado_cuota === 'PENDIENTE') {
@@ -151,11 +154,11 @@ class CobradorService
     }
 
     /** Corrige un cobro que todavía no está en Tesorería (o que Tesorería observó). */
-    public function actualizar(Cobranza $cobranza, array $datos): Cobranza
+    public function actualizar(Cobranza $cobranza, array $datos, ?UploadedFile $respaldo = null): Cobranza
     {
         $this->exigirEditable($cobranza);
 
-        return DB::transaction(function () use ($cobranza, $datos) {
+        return DB::transaction(function () use ($cobranza, $datos, $respaldo) {
             [$cuota, $saldo] = $this->cuotaDelCobrador($cobranza->cobrador_id, $cobranza->cuota_id, $cobranza->id);
             $this->exigirSaldo((float) $datos['monto'], $saldo);
 
@@ -164,8 +167,86 @@ class CobradorService
                 'nit_facturado' => $datos['nit_facturado'] ?? null,
             ]))->save();
 
+            // El efectivo no lleva respaldo: si cambió a efectivo, el archivo anterior ya no corresponde.
+            if (! self::pideRespaldo($cobranza->metodo_pago)) {
+                $this->borrarRespaldo($cobranza);
+            }
+            $this->guardarRespaldo($cobranza, $respaldo);
+
             return $cobranza;
         });
+    }
+
+    // ------------------------------------------------------------------ respaldos
+
+    /** true si la forma de pago necesita un archivo de respaldo (QR, transferencia, cheque). */
+    public static function pideRespaldo(?string $metodo): bool
+    {
+        return array_key_exists((string) $metodo, config('sofia.respaldos_pago'));
+    }
+
+    /**
+     * Lo que le falta al cobro para que Tesorería lo pueda aprobar. Vacío = está completo.
+     *
+     * @return list<string>
+     */
+    public static function faltantes(Cobranza $c): array
+    {
+        $falta = [];
+        $metodo = $c->metodo_pago;
+
+        if (! $metodo || ! array_key_exists($metodo, config('sofia.metodos_pago'))) {
+            return ['Falta la forma de pago.'];
+        }
+        if ((float) $c->cobrado_bs <= 0) {
+            $falta[] = 'El monto cobrado debe ser mayor a cero.';
+        }
+        if (! $c->fecha_cobro) {
+            $falta[] = 'Falta la fecha del cobro.';
+        }
+        if ($metodo === 'CHEQUE' && ! $c->nro_cheque) {
+            $falta[] = 'Falta el número del cheque.';
+        }
+        if ($metodo === 'CHEQUE' && ! $c->banco_cheque) {
+            $falta[] = 'Falta el banco del cheque.';
+        }
+        if (in_array($metodo, ['QR', 'TRANSFERENCIA'], true) && ! $c->comprobante_deposito) {
+            $falta[] = $metodo === 'QR' ? 'Falta el número de operación del pago QR.' : 'Falta el número de la transferencia.';
+        }
+        if (in_array($metodo, ['QR', 'TRANSFERENCIA'], true) && ! $c->cuenta_bancaria_id) {
+            $falta[] = 'Falta la cuenta de la empresa donde entró el dinero.';
+        }
+        if (self::pideRespaldo($metodo) && ! $c->respaldo_path) {
+            $falta[] = 'Falta subir: '.mb_strtolower(config("sofia.respaldos_pago.{$metodo}")).'.';
+        }
+
+        return $falta;
+    }
+
+    /** Agrega a cada cobro lo que necesita la pantalla: si tiene respaldo y qué le falta. */
+    public static function conEstadoDeRespaldo(Cobranza $c): Cobranza
+    {
+        return $c->setAttribute('tiene_respaldo', $c->respaldo_path !== null)->setAttribute('faltantes', self::faltantes($c));
+    }
+
+    private function guardarRespaldo(Cobranza $cobranza, ?UploadedFile $archivo): void
+    {
+        if (! $archivo) {
+            return;
+        }
+        $this->borrarRespaldo($cobranza);
+        $cobranza->forceFill([
+            'respaldo_path' => $archivo->store("cobros/{$cobranza->cobrador_id}"),
+            'respaldo_nombre' => mb_substr($archivo->getClientOriginalName(), 0, 200),
+        ])->save();
+    }
+
+    private function borrarRespaldo(Cobranza $cobranza): void
+    {
+        if ($cobranza->respaldo_path) {
+            Storage::delete($cobranza->respaldo_path);
+            $cobranza->forceFill(['respaldo_path' => null, 'respaldo_nombre' => null])->save();
+        }
     }
 
     /** Borra un cobro mal cargado. Si la cuota se quedó sin cobros, vuelve a estar pendiente. */
@@ -175,6 +256,7 @@ class CobradorService
 
         DB::transaction(function () use ($cobranza) {
             $cuota = $cobranza->cuota;
+            $this->borrarRespaldo($cobranza);
             $cobranza->delete();
 
             if ($cuota && $cuota->estado_cuota === 'FACTURADA' && ! $cuota->cobranzas()->where('estado_registro', '!=', 'ANL')->exists()) {
@@ -183,18 +265,30 @@ class CobradorService
         });
     }
 
-    /** El cobrador entrega su rendición: los cobros pasan a Tesorería y ya no los puede cambiar. */
-    public function enviar(int $cobradorId, array $ids): int
+    /**
+     * El cobrador entrega su rendición: los cobros completos pasan a Tesorería y ya no los puede cambiar.
+     * Los que tienen datos o respaldos pendientes se quedan con él, con la lista de lo que les falta.
+     *
+     * @return array{enviados:int, incompletos:list<array{id:int, edificio:?string, faltantes:list<string>}>}
+     */
+    public function enviar(int $cobradorId, array $ids): array
     {
-        return Cobranza::where('cobrador_id', $cobradorId)->whereIn('id', $ids)->whereIn('situacion_tesoreria', self::EDITABLES)
-            ->get()->each(fn (Cobranza $c) => $c->forceFill(['situacion_tesoreria' => 'ENVIADO', 'enviado_en' => now(), 'observacion_tesoreria' => null])->save())
-            ->count();
+        $cobros = Cobranza::with('contrato.edificio')->where('cobrador_id', $cobradorId)->whereIn('id', $ids)->whereIn('situacion_tesoreria', self::EDITABLES)->get();
+        [$completos, $incompletos] = $cobros->partition(fn (Cobranza $c) => self::faltantes($c) === []);
+
+        $completos->each(fn (Cobranza $c) => $c->forceFill(['situacion_tesoreria' => 'ENVIADO', 'enviado_en' => now(), 'observacion_tesoreria' => null])->save());
+
+        return [
+            'enviados' => $completos->count(),
+            'incompletos' => $incompletos->map(fn (Cobranza $c) => ['id' => $c->id, 'edificio' => $c->contrato?->edificio?->denominacion, 'faltantes' => self::faltantes($c)])->values()->all(),
+        ];
     }
 
     private function campos(array $datos, CuotaContrato $cuota): array
     {
         $metodo = $datos['metodo_pago'];
         $tipo = $datos['tipo_cobro'];
+        $porBanco = in_array($metodo, ['QR', 'TRANSFERENCIA'], true);
 
         return [
             'tipo_cobro' => $tipo,
@@ -208,8 +302,9 @@ class CobradorService
             // Solo se guarda lo que corresponde al método elegido.
             'nro_cheque' => $metodo === 'CHEQUE' ? $datos['nro_cheque'] : null,
             'banco_cheque' => $metodo === 'CHEQUE' ? $datos['banco_cheque'] : null,
-            'comprobante_deposito' => $metodo === 'TRANSFERENCIA' ? $datos['nro_transferencia'] : null,
-            'cuenta_bancaria_id' => $metodo === 'TRANSFERENCIA' ? $datos['cuenta_bancaria_id'] : null,
+            // QR y transferencia: el número de operación y la cuenta de la empresa donde entró el dinero.
+            'comprobante_deposito' => $porBanco ? $datos['nro_transferencia'] : null,
+            'cuenta_bancaria_id' => $porBanco ? $datos['cuenta_bancaria_id'] : null,
         ];
     }
 
@@ -252,7 +347,7 @@ class CobradorService
                     'cantidad' => $cobros->where('metodo_pago', $m)->count(),
                     'total' => round($cobros->where('metodo_pago', $m)->sum('cobrado_bs'), 2),
                 ])->values(),
-                'cobros' => $cobros->values(),
+                'cobros' => $cobros->map(fn (Cobranza $c) => self::conEstadoDeRespaldo($c))->values(),
             ])->values();
     }
 
@@ -260,6 +355,11 @@ class CobradorService
     public function aprobar(Cobranza $cobranza, int $cuentaBancariaId, User $revisor): Cobranza
     {
         abort_unless($cobranza->situacion_tesoreria === 'ENVIADO', 409, 'Solo se aprueba un cobro que el cobrador envió a Tesorería.');
+
+        // Solo se aprueba lo que está bien respaldado: si falta algo, se observa para que el cobrador lo complete.
+        if ($falta = self::faltantes($cobranza)) {
+            throw ValidationException::withMessages(['respaldo' => 'No se puede aprobar: '.implode(' ', $falta).' Obsérvalo para que el cobrador lo complete.']);
+        }
 
         return DB::transaction(function () use ($cobranza, $cuentaBancariaId, $revisor) {
             $nroRecibo = app(ComprobanteService::class)->numero($cobranza, 'recibo');

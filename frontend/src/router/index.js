@@ -3,10 +3,14 @@ import { useSesionStore } from '@/stores/sesion'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  // Los enlaces #seccion de la portada bajan suave; el resto de las pantallas empieza arriba.
+  scrollBehavior: (to, from, guardada) => guardada ?? (to.hash ? { el: to.hash, behavior: 'smooth' } : { top: 0 }),
   routes: [
+    // Portada pública: qué hace la empresa y la entrada al sistema y al portal de clientes.
+    { path: '/', name: 'inicio', component: () => import('@/views/InicioView.vue'), meta: { publica: true } },
     { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { publica: true } },
     {
-      path: '/',
+      path: '/sistema',
       component: () => import('@/layouts/AppLayout.vue'),
       children: [
         { path: '', name: 'dashboard', component: () => import('@/views/DashboardView.vue') },
@@ -18,6 +22,9 @@ const router = createRouter({
         { path: 'cobranza-analisis', name: 'cobranza-analisis', component: () => import('@/views/CobranzaAnalisisView.vue') },
         { path: 'mi-ruta', name: 'tecnico-ruta', component: () => import('@/views/TecnicoRutaView.vue') },
         { path: 'tesoreria/cobros', name: 'tesoreria-cobros', component: () => import('@/views/TesoreriaCobrosView.vue') },
+        { path: 'rrhh/planillas', name: 'rrhh-planillas', component: () => import('@/views/PlanillasView.vue') },
+        { path: 'emergencias/bandeja', name: 'emergencias-bandeja', component: () => import('@/views/BandejaEmergenciasView.vue') },
+        { path: 'rrhh/legajo', name: 'rrhh-legajo', component: () => import('@/views/LegajoView.vue') },
       ],
     },
     // Portal del cliente: pantalla propia, solo para usuarios vinculados a una empresa cliente.

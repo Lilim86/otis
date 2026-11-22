@@ -67,6 +67,25 @@ async function elegir(id) {
 }
 
 const comoLlegar = (p) => `https://www.google.com/maps/dir/?api=1&destination=${p.latitud},${p.longitud}`
+
+// Ruta completa en Google Maps, en el orden óptimo y saliendo de la oficina. Google admite hasta 9 paradas
+// intermedias por enlace: si hay más edificios, la ruta se parte en tramos que siguen uno tras otro.
+const MAX_PARADAS = 10
+const tramosGoogle = computed(() => {
+  const base = ruta.value?.base
+  const ubicadas = paradas.value.filter((p) => p.latitud !== null)
+  if (!base || !ubicadas.length) return []
+  const punto = (p) => `${p.latitud},${p.longitud}`
+  const tramos = []
+  for (let i = 0; i < ubicadas.length; i += MAX_PARADAS) {
+    const grupo = ubicadas.slice(i, i + MAX_PARADAS)
+    const origen = i === 0 ? `${base[0]},${base[1]}` : punto(ubicadas[i - 1])
+    const intermedias = grupo.slice(0, -1).map(punto).join('|')
+    const url = `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${origen}&destination=${punto(grupo[grupo.length - 1])}${intermedias ? `&waypoints=${encodeURIComponent(intermedias)}` : ''}`
+    tramos.push({ url, desde: grupo[0].orden, hasta: grupo[grupo.length - 1].orden })
+  }
+  return tramos
+})
 const telefono = (t) => `tel:${String(t).replace(/[^\d+]/g, '')}`
 
 function cobrar(parada, cuota) {
@@ -128,6 +147,11 @@ async function alGuardar() {
             <text v-if="elegida === p.id" y="-20" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">{{ p.edificio }}</text>
           </g>
         </svg>
+        <div v-if="tramosGoogle.length" class="flex flex-wrap gap-2 border-t border-white/10 px-4 py-3">
+          <a v-for="(t, i) in tramosGoogle" :key="i" :href="t.url" target="_blank" rel="noopener" class="rounded-full bg-emerald-500 px-4 py-2 text-sm font-bold text-marca-950 hover:bg-emerald-400">
+            {{ tramosGoogle.length > 1 ? `Google Maps: paradas ${t.desde} a ${t.hasta} ↗` : 'Abrir la ruta completa en Google Maps ↗' }}
+          </a>
+        </div>
         <div class="flex flex-wrap gap-4 border-t border-white/10 px-4 py-2 text-xs text-slate-300">
           <span class="flex items-center gap-1.5"><span class="size-3 rounded-full bg-rose-600" /> Con deuda vencida</span>
           <span class="flex items-center gap-1.5"><span class="size-3 rounded-full bg-emerald-600" /> Por vencer</span>

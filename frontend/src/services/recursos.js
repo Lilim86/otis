@@ -16,7 +16,14 @@ export const viasAcceso = crearServicioCrud('vias-acceso')
 export const clasificadoresTecnicos = crearServicioCrud('clasificadores-tecnicos')
 export const mantenimientos = crearServicioCrud('mantenimientos')
 export const ascensores = crearServicioCrud('ascensores')
-export const emergencias = crearServicioCrud('emergencias')
+export const emergencias = {
+  ...crearServicioCrud('emergencias'),
+  /** Abiertas por prioridad (criticidad y antigüedad), con ascensor, zona, técnico y sugerencias. */
+  bandeja: () => http.get('/api/emergencias/bandeja').then((r) => r.data.data),
+  /** Hasta 3 técnicos propuestos: [{ id, nombre, zona, disponible, misma_zona, abiertas, motivo }] */
+  candidatos: (id) => http.get(`/api/emergencias/${id}/candidatos`).then((r) => r.data.data),
+  asignar: (id, tecnicoId) => http.post(`/api/emergencias/${id}/asignar`, { tecnico_id: tecnicoId }).then((r) => r.data.data),
+}
 export const equipos = crearServicioCrud('equipos')
 export const repuestos = crearServicioCrud('repuestos')
 
@@ -32,7 +39,21 @@ export const ordenesMantenimiento = {
 // Recursos humanos
 export const cargos = crearServicioCrud('cargos')
 export const profesiones = crearServicioCrud('profesiones')
-export const personal = crearServicioCrud('personal')
+export const personal = {
+  ...crearServicioCrud('personal'),
+  /** Ficha: antigüedad, bono, vacaciones, ausencias, asistencia del mes y simulación de finiquito (params: { fecha, motivo }). */
+  legajo: (id, params) => http.get(`/api/personal/${id}/legajo`, { params }).then((r) => r.data.data),
+  /** Da de baja con fecha y motivo; devuelve el finiquito. */
+  retirar: (id, fechaRetiro, motivoRetiro) => http.put(`/api/personal/${id}/retiro`, { fecha_retiro: fechaRetiro, motivo_retiro: motivoRetiro }).then((r) => r.data),
+}
+export const asistencias = crearServicioCrud('asistencias')
+export const ausencias = conAprobacion('ausencias')
+export const planillas = {
+  ...conAprobacion('planillas'),
+  /** Arma (o recalcula) la planilla del período con los cálculos de ley. tipo: SUELDOS | AGUINALDO */
+  generar: (periodo, tipo = 'SUELDOS') => http.post('/api/planillas/generar', { periodo, tipo }).then((r) => r.data),
+  ajustarFila: (id, detalleId, datos) => http.patch(`/api/planillas/${id}/detalles/${detalleId}`, datos).then((r) => r.data.data),
+}
 
 // Comercial
 export const empresas = conAprobacion('empresas')
@@ -101,7 +122,6 @@ export const ingresosTesoreria = conAprobacion('ingresos-tesoreria')
 export const traspasosCuentas = conAprobacion('traspasos-cuentas')
 export const fondosRendir = conAprobacion('fondos-rendir')
 export const rendicionesFondo = conAprobacion('rendiciones-fondo')
-export const planillas = conAprobacion('planillas')
 export const contratosTecnicos = conAprobacion('contratos-tecnicos')
 
 export const conciliacion = (params) => http.get('/api/tesoreria/conciliacion', { params }).then((r) => r.data.data)

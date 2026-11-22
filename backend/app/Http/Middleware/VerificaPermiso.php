@@ -8,7 +8,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Control de privilegios de operación: cada ruta de módulo exige el permiso "modulo.operacion"
- * (ver, crear, editar, eliminar, restaurar, aprobar, anular). Solo se aplica con PERMISOS_ACTIVOS=true.
+ * (ver, crear, editar, eliminar, restaurar, aprobar, anular, asignar). Solo se aplica con PERMISOS_ACTIVOS=true.
  * El Super Administrador (id 1) siempre pasa.
  */
 class VerificaPermiso
@@ -23,6 +23,7 @@ class VerificaPermiso
             $ultimo === 'restaurar' => 'restaurar',
             $ultimo === 'aprobar' => 'aprobar',
             $ultimo === 'anular' => 'anular',
+            $ultimo === 'asignar' => 'asignar',
             in_array($ultimo, ['alta', 'baja'], true) => 'editar',
             $request->isMethod('GET') || $request->isMethod('HEAD') => 'ver',
             $request->isMethod('POST') => 'crear',

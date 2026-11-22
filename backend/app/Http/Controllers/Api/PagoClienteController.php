@@ -52,20 +52,27 @@ class PagoClienteController extends CrudController
     {
         $pago = $this->buscarRegistro($id);
 
+        // Igual que con los cobradores: sin el comprobante del QR o de la transferencia no se confirma.
+        abort_unless($pago->comprobante_path && Storage::exists($pago->comprobante_path), 422, 'No se puede confirmar: el pago no tiene su comprobante. Recházalo para que el cliente lo vuelva a declarar con el archivo.');
+
         DB::transaction(function () use ($pago) {
             $pago->aprobar();
+            $metodo = $pago->metodo_pago ?: 'TRANSFERENCIA';
 
             $cobranza = Cobranza::create([
                 'contrato_id' => $pago->contrato_id,
                 'cuota_id' => $pago->cuota_id,
-                'concepto' => "Pago por transferencia ref. {$pago->nro_transaccion}",
+                'concepto' => ($metodo === 'QR' ? 'Pago con QR' : 'Pago por transferencia')." ref. {$pago->nro_transaccion}",
                 'monto_facturado' => $pago->monto_bs,
                 'cobrado_bs' => $pago->monto_bs,
                 'fecha_cobro' => $pago->fecha_pago,
+                'metodo_pago' => $metodo,
                 'comprobante_deposito' => mb_substr($pago->nro_transaccion, 0, 40),
                 'cuenta_bancaria_id' => CuentaBancaria::where('numero_cuenta', $pago->cuenta_destino)->value('id'),
                 'estado' => true,
             ]);
+            // El comprobante del cliente queda como respaldo del cobro.
+            $cobranza->forceFill(['respaldo_path' => $pago->comprobante_path, 'respaldo_nombre' => $pago->comprobante_nombre])->save();
 
             $pago->forceFill(['cobranza_id' => $cobranza->id])->save();
             $pago->cuota?->actualizarPorCobros();

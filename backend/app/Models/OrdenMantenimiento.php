@@ -12,7 +12,14 @@ class OrdenMantenimiento extends Auditable
         'descripcion_trabajo',
         'repuesto_id',
         'cantidad_utilizada',
+        'emergencia_id',
     ];
+
+    /** Emergencia que originó la orden (si nació de una). */
+    public function emergencia()
+    {
+        return $this->belongsTo(Emergencia::class, 'emergencia_id');
+    }
 
     // Esta función conecta la orden con el repuesto utilizado
     public function repuesto()

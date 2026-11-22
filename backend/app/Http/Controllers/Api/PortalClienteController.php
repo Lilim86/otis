@@ -11,6 +11,7 @@ use App\Models\Equipo;
 use App\Models\PagoCliente;
 use App\Models\VisitaMantenimiento;
 use App\Services\ComprobanteService;
+use App\Services\QrCobroService;
 use App\Services\Ingenieria\PrioridadFallasService;
 use App\Services\UbicacionResolver;
 use Illuminate\Http\JsonResponse;
@@ -256,26 +257,37 @@ class PortalClienteController extends Controller
             'monto_bs' => (float) $p->monto_bs, 'fecha_pago' => $p->fecha_pago->toDateString(), 'nro_transaccion' => $p->nro_transaccion,
             'banco_origen' => $p->banco_origen, 'cuenta_destino' => $p->cuenta_destino, 'observacion' => $p->observacion,
             'situacion' => ['REG' => 'EN_VERIFICACION', 'APR' => 'CONFIRMADO', 'ANL' => 'RECHAZADO'][$p->estado_registro] ?? $p->estado_registro,
-            'motivo_rechazo' => $p->motivo_rechazo, 'tiene_comprobante' => $p->comprobante_path !== null,
+            'motivo_rechazo' => $p->motivo_rechazo, 'tiene_comprobante' => $p->comprobante_path !== null, 'metodo_pago' => $p->metodo_pago,
             'recibo_disponible' => $p->estado_registro === 'APR' && $p->cobranza_id !== null,
         ])->values()]);
     }
 
-    /** El cliente declara la transferencia que hizo; Financiero la verifica. No mueve dinero. */
-    public function pagar(Request $request): JsonResponse
+    /**
+     * El cliente declara el pago que hizo por QR o por transferencia, con su comprobante; Financiero lo verifica
+     * contra el extracto. No mueve dinero. Sin comprobante no se acepta: es lo que Tesorería revisa.
+     */
+    public function pagar(Request $request, QrCobroService $qr): JsonResponse
     {
-        $cuentaDestino = config('sofia.pagos.cuenta_destino');
-        abort_unless($cuentaDestino, 503, 'Los pagos por transferencia todavía no están habilitados.');
+        $metodo = $request->input('metodo_pago', 'TRANSFERENCIA');
+        // El pago QR entra a la cuenta del QR; la transferencia, a la cuenta publicada para transferir.
+        $cuentaDestino = $metodo === 'QR' ? ($qr->datos()['cuenta'] ?? null) : config('sofia.pagos.cuenta_destino');
+        abort_unless($cuentaDestino, 503, $metodo === 'QR' ? 'Los pagos con QR todavía no están habilitados.' : 'Los pagos por transferencia todavía no están habilitados.');
 
         $d = $request->validate([
+            'metodo_pago' => ['sometimes', Rule::in(array_keys(config('sofia.metodos_pago_portal')))],
             'cuota_id' => ['required', 'integer'],
             'monto_bs' => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'fecha_pago' => ['required', 'date', 'before_or_equal:today'],
             'nro_transaccion' => ['required', 'string', 'min:4', 'max:60', 'regex:/^[A-Za-z0-9\-\/ ]+$/'],
             'banco_origen' => ['nullable', 'string', 'max:100'],
             'observacion' => ['nullable', 'string', 'max:500'],
-            'comprobante' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:4096'],
-        ], ['comprobante.mimes' => 'El comprobante debe ser una foto (JPG o PNG) o un PDF.', 'comprobante.max' => 'El comprobante no puede pesar más de 4 MB.', 'nro_transaccion.regex' => 'El número de transacción solo lleva letras, números, guiones y barras.']);
+            'comprobante' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:4096'],
+        ], [
+            'comprobante.required' => $metodo === 'QR' ? 'Sube la captura o el comprobante del pago QR.' : 'Sube el boucher o comprobante de la transferencia.',
+            'comprobante.mimes' => 'El comprobante debe ser una foto (JPG o PNG) o un PDF.', 'comprobante.max' => 'El comprobante no puede pesar más de 4 MB.',
+            'nro_transaccion.regex' => 'El número de transacción solo lleva letras, números, guiones y barras.',
+        ]);
+        $d['metodo_pago'] = $metodo;
 
         $cuota = $this->cuotasConSaldo($request)->firstWhere('id', (int) $d['cuota_id']);
         abort_unless($cuota, 422, 'Esa cuota no es de tus contratos.');
@@ -296,14 +308,40 @@ class PortalClienteController extends Controller
             'empresa_id' => $this->empresaId($request), 'contrato_id' => $cuota['contrato_id'], 'user_id' => $request->user()->id, 'cuenta_destino' => $cuentaDestino,
         ]);
 
-        if ($archivo) {
-            $pago->forceFill([
-                'comprobante_path' => $archivo->store("pagos/{$pago->empresa_id}"),
-                'comprobante_nombre' => mb_substr($archivo->getClientOriginalName(), 0, 200),
-            ])->save();
-        }
+        $pago->forceFill([
+            'comprobante_path' => $archivo->store("pagos/{$pago->empresa_id}"),
+            'comprobante_nombre' => mb_substr($archivo->getClientOriginalName(), 0, 200),
+        ])->save();
 
         return response()->json(['data' => ['id' => $pago->id, 'situacion' => 'EN_VERIFICACION'], 'message' => 'Pago registrado. Lo verificaremos contra nuestro extracto bancario.'], 201);
+    }
+
+    /** Recibos oficiales de lo que el cliente ya pagó: los que hizo el cobrador en el edificio y los de sus pagos confirmados. */
+    public function recibos(Request $request): JsonResponse
+    {
+        $recibos = $this->cobrosPagados($request)->with(['contrato.edificio', 'cuota'])->orderByDesc('fecha_cobro')->orderByDesc('id')->limit(200)->get();
+        $comprobantes = app(ComprobanteService::class);
+
+        return response()->json(['data' => $recibos->map(fn (Cobranza $c) => [
+            'id' => $c->id, 'numero' => $comprobantes->numero($c, 'recibo'), 'fecha' => Carbon::parse($c->fecha_cobro)->toDateString(),
+            'monto_bs' => (float) $c->cobrado_bs, 'contrato' => $c->contrato?->codigo_contrato, 'edificio' => $c->contrato?->edificio?->denominacion,
+            'nro_cuota' => $c->cuota?->nro_cuota, 'metodo_pago' => $c->metodo_pago, 'nro_factura' => $c->nro_factura,
+        ])->values()]);
+    }
+
+    public function recibo(Request $request, int $id, ComprobanteService $comprobantes)
+    {
+        $cobranza = $this->cobrosPagados($request)->findOrFail($id);
+
+        return $comprobantes->pdf($cobranza, 'recibo')->stream($comprobantes->nombreArchivo($cobranza, 'recibo'));
+    }
+
+    /** Cobros de sus contratos que ya cuentan como pagados (lo del cobrador, solo cuando Tesorería lo aprobó). */
+    private function cobrosPagados(Request $request)
+    {
+        return Cobranza::whereIn('contrato_id', $this->contratos($request)->pluck('id'))
+            ->where('estado_registro', '!=', 'ANL')->where('cobrado_bs', '>', 0)
+            ->where(fn ($q) => $q->whereNull('situacion_tesoreria')->orWhere('situacion_tesoreria', 'APROBADO'));
     }
 
     private function pagoPropio(Request $request, int $id): PagoCliente

@@ -7,6 +7,7 @@ use App\Support\Xlsx;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 /** Reportes combinados de tablas, en pantalla (JSON), Excel (XLSX), CSV y PDF. Sirve a la API y a las pantallas web. */
@@ -49,6 +50,7 @@ class ReporteCombinadoController extends Controller
             'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
             'departamento_id' => ['nullable', 'integer'],
             'q' => ['nullable', 'string', 'max:100'],
+            'criticidad' => ['nullable', Rule::in(array_keys(config('sofia.criticidades')))],
         ]);
     }
 

@@ -12,7 +12,8 @@ class CatalogoController extends Controller
     public function index(): JsonResponse
     {
         $claves = ['estados_registro', 'tipos_documento', 'expedido_en', 'tipos_persona', 'tipos_empresa', 'tipos_edificacion',
-            'unidades_medida', 'rotacion', 'tipos_insumo', 'tipos_almacen', 'estados_cuota', 'tipos_ingreso', 'tipos_fondo', 'monedas', 'tipos_cita', 'situaciones_cita', 'situaciones_visita', 'tipos_visita', 'motivos_movimiento', 'situaciones_pedido', 'tipos_cobro', 'metodos_pago', 'situaciones_tesoreria'];
+            'unidades_medida', 'rotacion', 'tipos_insumo', 'tipos_almacen', 'estados_cuota', 'tipos_ingreso', 'tipos_fondo', 'monedas', 'tipos_cita', 'situaciones_cita', 'situaciones_visita', 'tipos_visita', 'motivos_movimiento', 'situaciones_pedido', 'tipos_cobro', 'metodos_pago', 'metodos_pago_portal', 'respaldos_pago', 'situaciones_tesoreria',
+            'componentes', 'situaciones_emergencia', 'tipos_contrato_laboral', 'sexos', 'estados_civiles', 'motivos_retiro', 'tipos_asistencia', 'tipos_ausencia', 'tipos_planilla'];
 
         $datos = [];
         foreach ($claves as $clave) {
@@ -20,6 +21,10 @@ class CatalogoController extends Controller
                 ->map(fn ($etiqueta, $codigo) => ['codigo' => $codigo, 'etiqueta' => $etiqueta])
                 ->values();
         }
+
+        // Las criticidades llevan su peso: el frontend las ordena y colorea con él.
+        $datos['criticidades'] = collect(config('sofia.criticidades'))
+            ->map(fn ($c, $codigo) => ['codigo' => $codigo, 'etiqueta' => $c['etiqueta'], 'descripcion' => $c['descripcion'], 'peso' => $c['peso']])->values();
 
         $datos['regionales'] = Departamento::orderBy('nombre')->get(['id', 'nombre']);
 

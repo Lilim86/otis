@@ -3,6 +3,12 @@
 /* Paleta institucional: azul noche (marca), oro (acento) y marfil (fondos). Rojo/ámbar/verde solo para estados. */
 @theme {
   --font-display: 'Playfair Display', Georgia, serif;
+  /* Títulos de la portada, el login y el sistema: geométrica y moderna. */
+  --font-titulo: 'Sora', ui-sans-serif, system-ui, sans-serif;
+  /* Fondo nocturno de la portada y del sistema. */
+  --color-noche: #050816;
+  --color-noche-2: #0a1029;
+  --color-noche-3: #111a3d;
 
   --color-marca-50: #f3f5fb;
   --color-marca-100: #e4e8f5;
@@ -31,3 +37,81 @@
 body {
   @apply bg-marfil text-slate-800 antialiased;
 }
+
+/* ------------------------------------------------------------------------------------------------
+ * Tema oscuro del sistema interno (AppLayout pone la clase .tema-oscuro).
+ * Las pantallas usan clases claras (bg-white, text-slate-800, text-marca-900…); aquí se reinterpretan
+ * para fondo nocturno sin tocar cada pantalla. El portal del cliente y el del cobrador siguen claros.
+ * Va fuera de @layer para ganarle a las utilidades de Tailwind.
+ * ---------------------------------------------------------------------------------------------- */
+.tema-oscuro {
+  color-scheme: dark;
+  /* Grises invertidos: lo que era fondo claro pasa a superficie oscura y lo que era texto oscuro, a texto claro. */
+  --color-slate-50: #0f1736;
+  --color-slate-100: #141e42;
+  --color-slate-200: #1e2a55;
+  --color-slate-300: #2a3768;
+  --color-slate-400: #7a86ad;
+  --color-slate-500: #959fc2;
+  --color-slate-600: #b2bad6;
+  --color-slate-700: #c9d0e6;
+  --color-slate-800: #dfe4f2;
+  --color-slate-900: #eef1f8;
+  --superficie: #0c1431;
+  --superficie-alta: #111b40;
+  color: var(--color-slate-800);
+  background:
+    radial-gradient(ellipse at 85% -10%, rgb(68 87 154 / 0.28), transparent 55%),
+    radial-gradient(ellipse at -10% 110%, rgb(201 154 46 / 0.10), transparent 50%),
+    var(--color-noche);
+  background-attachment: fixed;
+}
+
+/* Tarjetas, tablas y ventanas */
+.tema-oscuro .bg-white { background-color: var(--superficie); }
+.tema-oscuro .bg-white:is(.shadow, .shadow-sm, .shadow-md, .shadow-lg, .shadow-xl) { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.07), 0 18px 40px -24px rgb(0 0 0 / 0.8); }
+.tema-oscuro .shadow-xl, .tema-oscuro .shadow-2xl { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 30px 60px -20px rgb(0 0 0 / 0.85); }
+.tema-oscuro .bg-marfil { background-color: transparent; }
+
+/* Azul de marca: títulos claros y fondos suaves */
+.tema-oscuro :is(.text-marca-950, .text-marca-900, .text-marca-800) { color: #f2f4fb; }
+.tema-oscuro :is(.text-marca-700, .text-marca-600) { color: #aab8ea; }
+.tema-oscuro :is(.hover\:text-marca-900, .hover\:text-marca-800):hover { color: #fff; }
+.tema-oscuro .bg-marca-50 { background-color: rgb(68 87 154 / 0.16); }
+.tema-oscuro .bg-marca-100 { background-color: rgb(68 87 154 / 0.24); }
+.tema-oscuro :is(.hover\:bg-marca-50, .hover\:bg-oro-50):hover { background-color: rgb(255 255 255 / 0.06); }
+.tema-oscuro :is(.border-marca-100, .border-marca-200) { border-color: rgb(106 125 184 / 0.35); }
+.tema-oscuro .border-marca-900 { border-color: rgb(170 184 234 / 0.6); }
+.tema-oscuro .bg-marca-900 { background-color: #2f4180; }
+.tema-oscuro :is(.hover\:bg-marca-700, .hover\:bg-marca-800):hover { background-color: #44579a; }
+
+/* Estados: fondos translúcidos y textos claros sobre la noche */
+.tema-oscuro :is(.bg-emerald-50, .bg-emerald-50\/50) { background-color: rgb(16 185 129 / 0.12); }
+.tema-oscuro .bg-emerald-100 { background-color: rgb(16 185 129 / 0.2); }
+.tema-oscuro :is(.text-emerald-700, .text-emerald-800, .text-emerald-900) { color: #6ee7b7; }
+.tema-oscuro :is(.bg-rose-50, .bg-rose-50\/50, .bg-rose-50\/60, .bg-red-50) { background-color: rgb(244 63 94 / 0.12); }
+.tema-oscuro :is(.bg-rose-100, .bg-red-100) { background-color: rgb(244 63 94 / 0.2); }
+.tema-oscuro :is(.text-rose-600, .text-rose-700, .text-rose-800, .text-red-600, .text-red-700, .text-red-800) { color: #fda4af; }
+.tema-oscuro :is(.hover\:bg-rose-50):hover { background-color: rgb(244 63 94 / 0.14); }
+.tema-oscuro :is(.border-rose-200, .border-rose-300, .border-emerald-200) { border-color: rgb(255 255 255 / 0.15); }
+.tema-oscuro .bg-amber-50 { background-color: rgb(245 158 11 / 0.12); }
+.tema-oscuro :is(.bg-amber-100, .bg-amber-200) { background-color: rgb(245 158 11 / 0.2); }
+.tema-oscuro :is(.text-amber-700, .text-amber-800, .text-amber-900, .text-amber-950) { color: #fcd34d; }
+.tema-oscuro .bg-sky-100 { background-color: rgb(14 165 233 / 0.18); }
+.tema-oscuro .text-sky-800 { color: #7dd3fc; }
+.tema-oscuro :is(.text-oro-600, .text-oro-700, .text-oro-800) { color: #ecc862; }
+.tema-oscuro .bg-oro-100 { background-color: rgb(226 177 59 / 0.18); }
+
+/* Campos de formulario */
+.tema-oscuro :is(input:not([type='checkbox'], [type='radio'], [type='file'], [type='range']), select, textarea) {
+  background-color: #0a1230;
+  color: var(--color-slate-900);
+}
+.tema-oscuro :is(input, textarea)::placeholder { color: #5f6a92; }
+.tema-oscuro option { background-color: #0a1230; color: #eef1f8; }
+.tema-oscuro input[type='file'] { color: var(--color-slate-600); }
+
+/* Barras de desplazamiento discretas */
+.tema-oscuro ::-webkit-scrollbar { width: 10px; height: 10px; }
+.tema-oscuro ::-webkit-scrollbar-thumb { background: #24305c; border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+.tema-oscuro * { scrollbar-color: #24305c transparent; }

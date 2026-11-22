@@ -23,7 +23,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
 /**
- * Datos de ejemplo INVENTADOS para probar el portal del cliente. No usa ningún dato real.
+ * Datos de ejemplo INVENTADOS para probar el portal del cliente. Solo el edificio es real (Green Tower, La Paz).
  * Ejecutar a mano: php artisan db:seed --class=ClienteDemoSeeder   (es repetible)
  */
 class ClienteDemoSeeder extends Seeder
@@ -41,10 +41,8 @@ class ClienteDemoSeeder extends Seeder
             'denominacion' => 'CLIENTE DEMO S.R.L.', 'tipo_empresa' => 'EMPRESA - CLIENTE', 'sigla' => 'DEMO',
             'pais_id' => $pais?->id, 'departamento_id' => $pais ? Departamento::where('pais_id', $pais->id)->where('nombre', 'LA PAZ')->value('id') : null,
         ]);
-        $edificio = Edificio::firstOrCreate(['codigo_edificio' => 'DEMO-01'], [
-            'denominacion' => 'EDIFICIO DEMO CENTRAL', 'tipo_edificacion' => 'EDIFICIO DE OFICINAS', 'empresa_id' => $empresa->id,
-            'pais_id' => $empresa->pais_id, 'departamento_id' => $empresa->departamento_id,
-        ]);
+        // El edificio del cliente demo es real (Green Tower); el cliente y su contrato son de prueba.
+        $edificio = Edificio::firstOrCreate(['codigo_edificio' => 'DEMO-01'], EdificiosRealesSeeder::atributos('DEMO-01') + ['empresa_id' => $empresa->id]);
         foreach ([['DEMO-ASC-01', 'Ascensor de pasajeros torre A'], ['DEMO-ASC-02', 'Ascensor de pasajeros torre B']] as [$codigo, $descripcion]) {
             Equipo::firstOrCreate(['codigo' => $codigo], ['descripcion' => $descripcion, 'edificio_id' => $edificio->id, 'marca' => 'OTIS', 'paradas' => 8]);
         }

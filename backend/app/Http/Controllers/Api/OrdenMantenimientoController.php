@@ -11,11 +11,11 @@ class OrdenMantenimientoController extends CrudController
 {
     protected string $modelo = OrdenMantenimiento::class;
 
-    protected array $con = ['repuesto'];
+    protected array $con = ['repuesto', 'emergencia'];
 
     protected array $buscar = ['codigo_orden', 'equipo_ascensor', 'descripcion_trabajo'];
 
-    protected array $filtros = ['situacion', 'repuesto_id'];
+    protected array $filtros = ['situacion', 'repuesto_id', 'emergencia_id'];
 
     protected array $orden = [['fecha_programada', 'desc']];
 
@@ -34,6 +34,8 @@ class OrdenMantenimientoController extends CrudController
             'descripcion_trabajo' => ['required', 'string'],
             'repuesto_id' => ['nullable', $this->existe('repuestos')],
             'cantidad_utilizada' => ['nullable', 'integer', 'min:0'],
+            // Si la orden nace de una emergencia (su repuesto alimenta las sugerencias del despacho).
+            'emergencia_id' => ['nullable', $this->existe('emergencias')],
         ];
     }
 

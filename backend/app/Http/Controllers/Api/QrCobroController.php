@@ -18,9 +18,14 @@ class QrCobroController extends Controller
         return response()->json(['data' => $this->qr->datos()]);
     }
 
-    public function imagen(): Response
+    /** ?monto=3000&ref=C-ING-01-CUOTA-5 genera el QR de ese cobro; sin parámetros, el QR general de la empresa. */
+    public function imagen(Request $request): Response
     {
-        [$contenido, $tipo] = $this->qr->imagen();
+        $f = $request->validate([
+            'monto' => ['nullable', 'numeric', 'gt:0', 'max:99999999'],
+            'ref' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9\-\/ #]+$/'],
+        ]);
+        [$contenido, $tipo] = $this->qr->imagen(isset($f['monto']) ? (float) $f['monto'] : null, $f['ref'] ?? null);
 
         return response($contenido, 200, ['Content-Type' => $tipo, 'Cache-Control' => 'private, max-age=60']);
     }
@@ -49,6 +54,6 @@ class QrCobroController extends Controller
 
     public function restablecer(): JsonResponse
     {
-        return response()->json(['data' => $this->qr->restablecer(), 'message' => 'Se volvió al QR de prueba.']);
+        return response()->json(['data' => $this->qr->restablecer(), 'message' => 'Se volvió al QR que genera el sistema.']);
     }
 }

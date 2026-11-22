@@ -24,7 +24,7 @@ const SITUACION = {
   ENVIADO: { texto: 'En Tesorería', clase: 'bg-sky-100 text-sky-800' },
   APROBADO: { texto: 'Aprobado', clase: 'bg-emerald-100 text-emerald-800' },
 }
-const METODO = { EFECTIVO: 'Efectivo', CHEQUE: 'Cheque', TRANSFERENCIA: 'Transferencia' }
+const METODO = { EFECTIVO: 'Efectivo', QR: 'QR', TRANSFERENCIA: 'Transferencia', CHEQUE: 'Cheque' }
 const TIPO = { MANTENIMIENTO: 'Mantenimiento', CONTRATO: 'Contrato y renovación' }
 
 async function cargar() {
@@ -44,14 +44,16 @@ const lista = computed(() => datos.cobros.filter((c) => actual.value.situaciones
 const cuenta = (f) => datos.cobros.filter((c) => f.situaciones.includes(c.situacion_tesoreria)).length
 const porEntregar = computed(() => filtro.value === 'ENTREGAR')
 
-// Por defecto se entrega todo lo pendiente.
+// Por defecto se entrega todo lo que está completo; lo que tiene datos o respaldos pendientes no se puede enviar.
+const completo = (c) => !c.faltantes?.length
+const incompletos = computed(() => datos.porEnviar.filter((c) => !completo(c)))
 watch(
-  () => datos.porEnviar.map((c) => c.id).join(),
-  () => (elegidos.value = new Set(datos.porEnviar.map((c) => c.id))),
+  () => datos.porEnviar.map((c) => `${c.id}:${completo(c)}`).join(),
+  () => (elegidos.value = new Set(datos.porEnviar.filter(completo).map((c) => c.id))),
   { immediate: true },
 )
 
-const seleccion = computed(() => datos.porEnviar.filter((c) => elegidos.value.has(c.id)))
+const seleccion = computed(() => datos.porEnviar.filter((c) => completo(c) && elegidos.value.has(c.id)))
 const totales = computed(() =>
   Object.keys(METODO).map((m) => {
     const de = seleccion.value.filter((c) => c.metodo_pago === m)
@@ -71,10 +73,11 @@ async function enviar() {
   enviando.value = true
   try {
     const r = await cobrador.enviar(seleccion.value.map((c) => c.id))
-    aviso.value = { tipo: 'ok', texto: r.message }
+    aviso.value = { tipo: r.incompletos?.length ? 'error' : 'ok', texto: r.message }
     await datos.cargarCobros()
   } catch (e) {
     aviso.value = { tipo: 'error', texto: leerError(e).mensaje }
+    await datos.cargarCobros().catch(() => {})
   } finally {
     enviando.value = false
   }
@@ -91,11 +94,14 @@ async function borrar(c) {
   }
 }
 
-const ver = (c, tipo) => cobrador.verComprobante(c.id, tipo).catch((e) => (aviso.value = { tipo: 'error', texto: leerError(e).mensaje }))
+const fallo = (e) => (aviso.value = { tipo: 'error', texto: leerError(e).mensaje })
+const ver = (c, tipo) => cobrador.verComprobante(c.id, tipo).catch(fallo)
+const verRespaldo = (c) => cobrador.verRespaldo(c.id).catch(fallo)
 
 function detalleMetodo(c) {
-  if (c.metodo_pago === 'CHEQUE') return `Cheque N° ${c.nro_cheque} · ${c.banco_cheque}`
-  if (c.metodo_pago === 'TRANSFERENCIA') return `Transferencia N° ${c.comprobante_deposito}`
+  if (c.metodo_pago === 'CHEQUE') return `Cheque N° ${c.nro_cheque ?? '—'} · ${c.banco_cheque ?? '—'}`
+  if (c.metodo_pago === 'TRANSFERENCIA') return `Transferencia N° ${c.comprobante_deposito ?? '—'}`
+  if (c.metodo_pago === 'QR') return `QR · operación N° ${c.comprobante_deposito ?? '—'}`
   return METODO[c.metodo_pago] ?? '—'
 }
 
@@ -119,6 +125,11 @@ async function alCorregir() {
         {{ f.texto }} <span class="ml-1 rounded-full px-1.5 text-xs" :class="filtro === f.codigo ? 'bg-white/20' : 'bg-slate-100'">{{ cuenta(f) }}</span>
       </button>
     </div>
+
+    <!-- Lo que no se puede enviar todavía -->
+    <p v-if="porEntregar && incompletos.length" class="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <b>{{ incompletos.length }} cobro(s) sin completar.</b> Tesorería solo aprueba cobros con todos sus datos y su respaldo (captura del QR, boucher o foto del cheque). Corrígelos para poder enviarlos.
+    </p>
 
     <!-- Rendición del día -->
     <section v-if="porEntregar && datos.porEnviar.length" class="rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/60 p-4">
@@ -144,7 +155,7 @@ async function alCorregir() {
     <ul class="space-y-3">
       <li v-for="c in lista" :key="c.id" class="rounded-2xl bg-white p-4 shadow-sm">
         <div class="flex gap-3">
-          <input v-if="porEntregar" type="checkbox" class="mt-1 size-5 rounded border-slate-300 text-emerald-600" :checked="elegidos.has(c.id)" :aria-label="`Incluir el cobro de ${c.contrato?.edificio?.denominacion}`" @change="alternar(c.id)" />
+          <input v-if="porEntregar" type="checkbox" class="mt-1 size-5 rounded border-slate-300 text-emerald-600 disabled:opacity-40" :disabled="!completo(c)" :checked="completo(c) && elegidos.has(c.id)" :aria-label="`Incluir el cobro de ${c.contrato?.edificio?.denominacion}`" @change="alternar(c.id)" />
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div class="min-w-0">
@@ -163,10 +174,15 @@ async function alCorregir() {
               <span>Factura N° {{ c.nro_factura }} · Recibo {{ c.nro_recibo || `N° ${String(c.id).padStart(8, '0')}` }}</span>
             </div>
             <p v-if="c.situacion_tesoreria === 'OBSERVADO'" class="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800"><b>Tesorería observa:</b> {{ c.observacion_tesoreria }}</p>
+            <div v-if="porEntregar && c.faltantes?.length" class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              <b>Falta para enviarlo:</b>
+              <ul class="list-disc pl-5"><li v-for="f in c.faltantes" :key="f">{{ f }}</li></ul>
+            </div>
 
             <div class="mt-3 flex flex-wrap gap-2 text-sm">
+              <button class="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700" @click="ver(c, 'recibo')">Imprimir recibo</button>
               <button class="rounded-lg border border-slate-200 px-3 py-1.5 hover:bg-slate-50" @click="ver(c, 'factura')">Factura</button>
-              <button class="rounded-lg border border-slate-200 px-3 py-1.5 hover:bg-slate-50" @click="ver(c, 'recibo')">Recibo</button>
+              <button v-if="c.tiene_respaldo" class="rounded-lg border border-slate-200 px-3 py-1.5 hover:bg-slate-50" @click="verRespaldo(c)">Respaldo</button>
               <template v-if="porEntregar">
                 <button class="rounded-lg border border-marca-200 px-3 py-1.5 text-marca-700 hover:bg-marca-50" @click="corrigiendo = c">Corregir</button>
                 <button class="rounded-lg px-3 py-1.5 text-rose-700 hover:bg-rose-50" @click="borrar(c)">Borrar</button>

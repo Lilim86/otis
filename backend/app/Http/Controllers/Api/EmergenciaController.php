@@ -2,33 +2,137 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Resources\RegistroResource;
+use App\Models\Ascensor;
 use App\Models\Emergencia;
+use App\Services\DespachoService;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
+/**
+ * Emergencias con despacho inteligente: al registrarlas se clasifican (criticidad, componente y repuesto
+ * probables), la bandeja las ordena por prioridad y se propone el técnico a mandar.
+ */
 class EmergenciaController extends CrudController
 {
     protected string $modelo = Emergencia::class;
 
-    protected array $con = ['ascensor.zona'];
+    protected array $con = ['ascensor.zona', 'tecnico.zonaBase', 'repuestoSugerido'];
 
     protected array $buscar = ['descripcion_fallo'];
 
-    protected array $filtros = ['ascensor_id', 'gravedad', 'situacion'];
+    protected array $filtros = ['ascensor_id', 'gravedad', 'situacion', 'criticidad', 'tecnico_id'];
+
+    protected array $fechas = ['created_at'];
 
     protected array $padres = ['ascensor' => 'ascensor'];
+
+    public function __construct(private DespachoService $despacho) {}
 
     protected function reglas(?Model $registro): array
     {
         return [
             'ascensor_id' => ['required', $this->existe('ascensores')],
-            'gravedad' => ['required', 'in:Leve,Moderada,Crítica'],
-            'descripcion_fallo' => ['required', 'string'],
+            // La gravedad heredada se deduce de la criticidad; se sigue aceptando por compatibilidad.
+            'gravedad' => ['nullable', 'in:Leve,Moderada,Crítica'],
+            'criticidad' => ['nullable', Rule::in(array_keys(config('sofia.criticidades')))],
+            'personas_atrapadas' => ['sometimes', 'boolean'],
+            'descripcion_fallo' => ['required', 'string', 'max:2000'],
             'situacion' => ['sometimes', 'in:Reportado,En Proceso,Solucionado'],
+            'fecha_llegada' => ['nullable', 'date'],
         ];
     }
 
     protected function valoresPorDefecto(): array
     {
         return ['situacion' => 'Reportado'];
+    }
+
+    /** Al registrar se clasifica: si la persona no eligió criticidad, se usa la sugerida (después la puede corregir). */
+    public function store(Request $request): JsonResponse
+    {
+        $datos = $request->validate($this->reglas(null) + ['estado' => ['sometimes', 'boolean']]);
+
+        $emergencia = DB::transaction(function () use ($datos) {
+            $e = new Emergencia($datos + $this->valoresPorDefecto());
+            $e->setRelation('ascensor', Ascensor::find($datos['ascensor_id']));
+            // Si solo llegó la gravedad antigua, se toma como punto de partida de la criticidad.
+            if (empty($datos['criticidad']) && ! empty($datos['gravedad'])) {
+                $e->criticidad = ['Crítica' => 'ALTA', 'Moderada' => 'MEDIA', 'Leve' => 'BAJA'][$datos['gravedad']];
+            }
+            $this->despacho->clasificar($e)->save();
+
+            return $e;
+        });
+
+        return $this->responder($emergencia->refresh())->setStatusCode(201);
+    }
+
+    /** Al corregir: la gravedad sigue a la criticidad y al pasar a "Solucionado" queda la hora de solución. */
+    protected function datosParaGuardar(array $datos): array
+    {
+        if (! empty($datos['personas_atrapadas'])) {
+            $datos['criticidad'] = 'CRITICA';
+        }
+        if (! empty($datos['criticidad'])) {
+            $datos['gravedad'] = Emergencia::gravedadDe($datos['criticidad']);
+        }
+        // Vacío no borra: la criticidad o la gravedad que ya tenía se conservan.
+        foreach (['criticidad', 'gravedad'] as $campo) {
+            if (array_key_exists($campo, $datos) && empty($datos[$campo])) {
+                unset($datos[$campo]);
+            }
+        }
+
+        return $datos;
+    }
+
+    protected function despuesDeGuardar(Model $registro, Request $request): void
+    {
+        if ($registro->situacion === 'Solucionado' && ! $registro->fecha_solucion) {
+            $registro->forceFill(['fecha_solucion' => now()])->save();
+        } elseif ($registro->situacion !== 'Solucionado' && $registro->fecha_solucion) {
+            $registro->forceFill(['fecha_solucion' => null])->save();
+        }
+    }
+
+    // ------------------------------------------------------------------ despacho
+
+    /** Emergencias abiertas por prioridad: criticidad (más grave primero) y antigüedad (más antigua primero). */
+    public function bandeja(): JsonResponse
+    {
+        $ahora = now();
+
+        return response()->json(['data' => $this->despacho->bandeja()->map(fn (Emergencia $e) => [
+            'id' => $e->id, 'criticidad' => $e->criticidad, 'peso' => Emergencia::pesoDe($e->criticidad),
+            'gravedad' => $e->gravedad, 'situacion' => $e->situacion, 'personas_atrapadas' => $e->personas_atrapadas,
+            'descripcion' => $e->descripcion_fallo, 'reportada_en' => $e->created_at?->toIso8601String(),
+            'minutos' => (int) $e->created_at?->diffInMinutes($ahora),
+            'ascensor' => $e->ascensor ? ['id' => $e->ascensor->id, 'codigo' => $e->ascensor->codigo, 'edificio' => $e->ascensor->cliente_edificio, 'modelo' => $e->ascensor->modelo] : null,
+            'zona' => $e->ascensor?->zona?->nombre,
+            'tecnico' => $e->tecnico ? ['id' => $e->tecnico->id, 'nombre' => $e->tecnico->nombre_completo] : null,
+            'fecha_asignacion' => $e->fecha_asignacion?->toIso8601String(),
+            'sugerencia' => [
+                'criticidad' => $e->criticidad_sugerida, 'componente' => $e->componente_sugerido,
+                'repuesto' => $e->repuestoSugerido ? ['id' => $e->repuestoSugerido->id, 'nombre' => $e->repuestoSugerido->nombre, 'stock' => $e->repuestoSugerido->stock] : null,
+                'confianza' => $e->confianza_sugerencia, 'origen' => $e->origen_sugerencia,
+            ],
+        ])->values()]);
+    }
+
+    /** Hasta 3 técnicos propuestos, con el motivo de cada uno. */
+    public function candidatos(string $id): JsonResponse
+    {
+        return response()->json(['data' => $this->despacho->sugerirTecnico($this->buscarRegistro($id))]);
+    }
+
+    public function asignar(Request $request, string $id): RegistroResource
+    {
+        $f = $request->validate(['tecnico_id' => ['required', 'integer']], ['tecnico_id.required' => 'Elige el técnico.']);
+
+        return new RegistroResource($this->despacho->asignar($this->buscarRegistro($id), (int) $f['tecnico_id']));
     }
 }

@@ -12,7 +12,6 @@ const PESTANAS = [
   { codigo: 'OBSERVADO', texto: 'Observados' },
   { codigo: 'APROBADO', texto: 'Aprobados' },
 ]
-const METODO = { EFECTIVO: 'Efectivo', CHEQUE: 'Cheque', TRANSFERENCIA: 'Transferencia' }
 const TIPO = { MANTENIMIENTO: 'Mantenimiento', CONTRATO: 'Contrato y renovación' }
 
 const pestana = ref('ENVIADO')
@@ -50,13 +49,20 @@ watch(pestana, () => {
 const cuentaTexto = (c) => `${c.banco?.sigla || c.banco?.nombre || 'Banco'} · ${c.numero_cuenta} (${c.moneda})`
 
 function detalleMetodo(c) {
-  if (c.metodo_pago === 'CHEQUE') return `Cheque N° ${c.nro_cheque} · ${c.banco_cheque}`
-  if (c.metodo_pago === 'TRANSFERENCIA') return `Transf. N° ${c.comprobante_deposito}${c.cuenta_bancaria ? ` → ${cuentaTexto(c.cuenta_bancaria)}` : ''}`
-  return 'Efectivo'
+  const destino = c.cuenta_bancaria ? ` → ${cuentaTexto(c.cuenta_bancaria)}` : ''
+  if (c.metodo_pago === 'CHEQUE') return `Cheque N° ${c.nro_cheque ?? '—'} · ${c.banco_cheque ?? '—'}`
+  if (c.metodo_pago === 'TRANSFERENCIA') return `Transf. N° ${c.comprobante_deposito ?? '—'}${destino}`
+  if (c.metodo_pago === 'QR') return `QR · operación N° ${c.comprobante_deposito ?? '—'}${destino}`
+  return 'Efectivo (respaldo: recibo firmado)'
 }
+// Solo se aprueba lo que está completo y respaldado; lo demás se observa.
+const completo = (c) => !c.faltantes?.length
+const verRespaldo = (c) => cobrosCobradores.verRespaldo(c.id).catch((e) => (aviso.value = { tipo: 'error', texto: leerError(e).mensaje }))
 
 function abrir(c, accion) {
-  revision.value = { id: c.id, accion, cuenta: c.cuenta_bancaria_id ?? cuentas.value[0]?.id ?? null, motivo: '' }
+  // Al observar un cobro incompleto, el motivo ya lleva lo que falta.
+  const motivo = accion === 'observar' && c.faltantes?.length ? c.faltantes.join(' ') : ''
+  revision.value = { id: c.id, accion, cuenta: c.cuenta_bancaria_id ?? cuentas.value[0]?.id ?? null, motivo }
 }
 
 async function confirmar() {
@@ -91,7 +97,7 @@ async function enviarAlCliente(c) {
 <template>
   <div>
     <h1 class="text-xl font-bold text-marca-900">Tesorería: cobros de los cobradores</h1>
-    <p class="text-sm text-slate-500">Lo que los cobradores cobraron en los edificios y te enviaron. Al aprobar se registra el ingreso (recibo oficial) y la cuota queda cobrada; si algo no cuadra, obsérvalo y vuelve al cobrador.</p>
+    <p class="text-sm text-slate-500">Lo que los cobradores cobraron en los edificios y te enviaron. Revisa el respaldo de cada pago (captura del QR, boucher de la transferencia o foto del cheque): solo se aprueba lo que está completo. Al aprobar se registra el ingreso (recibo oficial) y la cuota queda cobrada; si algo no cuadra, obsérvalo y vuelve al cobrador.</p>
 
     <div class="mt-4 flex gap-1 border-b border-slate-200">
       <button v-for="p in PESTANAS" :key="p.codigo" class="-mb-px border-b-2 px-4 py-2 text-sm" :class="pestana === p.codigo ? 'border-oro-500 font-semibold text-marca-900' : 'border-transparent text-slate-500 hover:text-marca-800'" @click="pestana = p.codigo">
@@ -132,7 +138,14 @@ async function enviarAlCliente(c) {
                 <td class="whitespace-nowrap px-4 py-2">{{ fecha(c.fecha_cobro) }}<div class="text-xs text-slate-400">enviado {{ fechaHora(c.enviado_en) }}</div></td>
                 <td class="px-4 py-2"><div class="font-medium text-marca-900">{{ c.contrato?.edificio?.denominacion }}</div><div class="text-xs text-slate-500">{{ c.contrato?.empresa?.denominacion }}</div></td>
                 <td class="px-4 py-2">{{ TIPO[c.tipo_cobro] ?? '—' }}<div class="text-xs text-slate-500">Cuota {{ c.cuota?.nro_cuota }} · {{ c.contrato?.codigo_contrato }}</div></td>
-                <td class="px-4 py-2">{{ detalleMetodo(c) }}</td>
+                <td class="px-4 py-2">
+                  {{ detalleMetodo(c) }}
+                  <div v-if="c.tiene_respaldo" class="mt-0.5"><button class="text-xs font-medium text-marca-700 underline hover:text-oro-600" @click="verRespaldo(c)">Ver respaldo</button></div>
+                  <ul v-if="c.faltantes?.length && pestana !== 'APROBADO'" class="mt-1 space-y-0.5 text-xs text-rose-700">
+                    <li v-for="f in c.faltantes" :key="f">✗ {{ f }}</li>
+                  </ul>
+                  <div v-else-if="pestana === 'ENVIADO'" class="mt-0.5 text-xs text-emerald-700">✓ Datos y respaldo completos</div>
+                </td>
                 <td class="whitespace-nowrap px-4 py-2">F. {{ c.nro_factura }}<div class="text-xs text-slate-500">R. {{ c.nro_recibo || String(c.id).padStart(8, '0') }}</div></td>
                 <td class="whitespace-nowrap px-4 py-2 text-right font-semibold tabular-nums">{{ bs(c.cobrado_bs) }}</td>
                 <td class="whitespace-nowrap px-4 py-2 text-right">
@@ -140,7 +153,7 @@ async function enviarAlCliente(c) {
                     <button class="rounded border border-slate-200 px-2 py-1 text-xs hover:bg-slate-50" @click="ver(c, 'factura')">Factura</button>
                     <button class="rounded border border-slate-200 px-2 py-1 text-xs hover:bg-slate-50" @click="ver(c, 'recibo')">Recibo</button>
                     <template v-if="pestana === 'ENVIADO' && puedeAprobar">
-                      <button class="rounded bg-emerald-600 px-2 py-1 text-xs font-semibold text-white hover:bg-emerald-700" @click="abrir(c, 'aprobar')">Aprobar</button>
+                      <button class="rounded bg-emerald-600 px-2 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40" :disabled="!completo(c)" :title="completo(c) ? '' : 'Le faltan datos o respaldo: obsérvalo'" @click="abrir(c, 'aprobar')">Aprobar</button>
                       <button class="rounded border border-rose-200 px-2 py-1 text-xs text-rose-700 hover:bg-rose-50" @click="abrir(c, 'observar')">Observar</button>
                     </template>
                     <button v-if="pestana === 'APROBADO' && sesion.puede('comprobantes.crear')" class="rounded bg-marca-700 px-2 py-1 text-xs font-semibold text-white hover:bg-marca-800" @click="enviarAlCliente(c)">Enviar al cliente</button>

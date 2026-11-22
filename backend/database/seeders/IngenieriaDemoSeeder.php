@@ -21,7 +21,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * Datos INVENTADOS para demostrar los aportes de ingeniería (rutas, confiabilidad, prioridad de fallas
- * y analítica de cobranza). Las coordenadas son de zonas reales de La Paz; empresas y edificios no existen.
+ * y analítica de cobranza). Los edificios son REALES de La Paz (ver EdificiosRealesSeeder); clientes y contratos son de prueba.
  * Ejecutar: php artisan db:seed --class=IngenieriaDemoSeeder   (si ya se cargó, no hace nada)
  */
 class IngenieriaDemoSeeder extends Seeder
@@ -29,36 +29,21 @@ class IngenieriaDemoSeeder extends Seeder
     /** Fecha desde la que las fallas se clasifican solas (antes se atendían por orden de llegada). */
     private const INICIO_TRIAGE = '2026-09-01';
 
-    private const EDIFICIOS = [
-        ['ING-01', 'EDIFICIO MIRADOR CENTRAL', 'Centro', -16.4958, -68.1336],
-        ['ING-02', 'TORRE SOPOCACHI', 'Sopocachi', -16.5090, -68.1270],
-        ['ING-03', 'EDIFICIO SAN JORGE PLAZA', 'San Jorge', -16.5140, -68.1225],
-        ['ING-04', 'CONDOMINIO MIRAFLORES', 'Miraflores', -16.5030, -68.1180],
-        ['ING-05', 'TORRE OBRAJES', 'Obrajes', -16.5280, -68.1080],
-        ['ING-06', 'EDIFICIO CALACOTO 21', 'Calacoto', -16.5410, -68.0790],
-        ['ING-07', 'CENTRO EMPRESARIAL SAN MIGUEL', 'San Miguel', -16.5390, -68.0760],
-        ['ING-08', 'RESIDENCIAL ACHUMANI', 'Achumani', -16.5300, -68.0650],
-        ['ING-09', 'EDIFICIO IRPAVI VERDE', 'Irpavi', -16.5230, -68.0830],
-        ['ING-10', 'TORRE SEGUENCOMA', 'Següencoma', -16.5420, -68.0950],
-        ['ING-11', 'EDIFICIO VILLA FATIMA', 'Villa Fátima', -16.4840, -68.1150],
-        ['ING-12', 'EDIFICIO SAN PEDRO', 'San Pedro', -16.5010, -68.1390],
-        ['ING-13', 'TORRE LOS PINOS', 'Los Pinos', -16.5480, -68.0690],
-        ['ING-14', 'CONDOMINIO COTA COTA', 'Cota Cota', -16.5390, -68.0650],
-    ];
+    /** Edificios reales de La Paz que usa la demo (el décimo, DEMO-01, es el del cliente demo). */
+    private const EDIFICIOS = ['ING-01', 'ING-02', 'ING-03', 'ING-04', 'ING-05', 'ING-06', 'ING-07', 'ING-08', 'ING-09'];
 
     /** Clientes y su forma de pagar: [razón social, nit, edificios, días de atraso mín-máx, cuotas recientes impagas]. */
     private const CLIENTES = [
-        ['INMOBILIARIA ANDINA DEMO S.A.', 'DEMO-ING-1', ['ING-01', 'ING-12'], [0, 3], 0],
-        ['ADMINISTRADORA SUR DEMO S.R.L.', 'DEMO-ING-2', ['ING-06', 'ING-07', 'ING-13'], [0, 8], 0],
-        ['COPROPIETARIOS TORRE SOPOCACHI DEMO', 'DEMO-ING-3', ['ING-02', 'ING-03'], [8, 25], 0],
-        ['CONSTRUCTORA ILLIMANI DEMO LTDA.', 'DEMO-ING-4', ['ING-05', 'ING-10'], [30, 70], 2],
-        ['GRUPO MIRAFLORES DEMO S.A.', 'DEMO-ING-5', ['ING-04', 'ING-11'], [5, 40], 1],
-        ['RESIDENCIAS DEL SUR DEMO', 'DEMO-ING-6', ['ING-08', 'ING-09', 'ING-14'], [0, 12], 0],
+        ['INMOBILIARIA ANDINA DEMO S.A.', 'DEMO-ING-1', ['ING-01'], [0, 3], 0],
+        ['ADMINISTRADORA SUR DEMO S.R.L.', 'DEMO-ING-2', ['ING-06', 'ING-07'], [0, 8], 0],
+        ['COPROPIETARIOS SOPOCACHI DEMO', 'DEMO-ING-3', ['ING-02', 'ING-03'], [8, 25], 0],
+        ['CONSTRUCTORA ILLIMANI DEMO LTDA.', 'DEMO-ING-4', ['ING-05'], [30, 70], 2],
+        ['GRUPO MIRAFLORES DEMO S.A.', 'DEMO-ING-5', ['ING-04'], [5, 40], 1],
+        ['RESIDENCIAS DEL SUR DEMO', 'DEMO-ING-6', ['ING-08', 'ING-09'], [0, 12], 0],
     ];
 
     /** Fallas por edificio en el último año (unos fallan mucho, otros casi nada). */
-    private const FALLAS = ['ING-01' => 1, 'ING-02' => 2, 'ING-03' => 0, 'ING-04' => 6, 'ING-05' => 4, 'ING-06' => 1, 'ING-07' => 2,
-        'ING-08' => 0, 'ING-09' => 3, 'ING-10' => 7, 'ING-11' => 1, 'ING-12' => 0, 'ING-13' => 2, 'ING-14' => 1];
+    private const FALLAS = ['ING-01' => 1, 'ING-02' => 2, 'ING-03' => 0, 'ING-04' => 6, 'ING-05' => 7, 'ING-06' => 1, 'ING-07' => 2, 'ING-08' => 0, 'ING-09' => 3];
 
     private const DESCRIPCIONES = [
         'Hay personas atrapadas en la cabina, el ascensor se detuvo entre pisos',
@@ -91,10 +76,7 @@ class IngenieriaDemoSeeder extends Seeder
             ->map(fn ($t) => Personal::firstOrCreate(['ci' => $t[0]], ['cargo_id' => $cargo, 'profesion_id' => $profesion, 'nombres' => $t[1], 'apellidos' => $t[2]]));
         $tecnico = fn () => $tecnicos[mt_rand(0, $tecnicos->count() - 1)]->id;
 
-        $edificios = collect(self::EDIFICIOS)->mapWithKeys(fn ($e) => [$e[0] => Edificio::firstOrCreate(['codigo_edificio' => $e[0]], [
-            'denominacion' => $e[1], 'tipo_edificacion' => 'EDIFICIO MULTIFAMILIAR', 'referencia_cercana' => "Zona {$e[2]}",
-            'latitud' => $e[3], 'longitud' => $e[4], 'pais_id' => $pais?->id, 'departamento_id' => $departamento,
-        ])]);
+        $edificios = collect(self::EDIFICIOS)->mapWithKeys(fn ($codigo) => [$codigo => Edificio::firstOrCreate(['codigo_edificio' => $codigo], EdificiosRealesSeeder::atributos($codigo))]);
 
         $contratos = collect();
         foreach (self::CLIENTES as $i => [$nombre, $nit, $codigos, $atraso, $impagas]) {
@@ -158,7 +140,7 @@ class IngenieriaDemoSeeder extends Seeder
         }
 
         // Ruta de hoy: 5 visitas por técnico, cargadas en el orden en que llamaron los clientes (zigzag por la ciudad).
-        $hoy = collect(['ING-12', 'ING-14', 'ING-02', 'ING-07', 'ING-11', 'ING-05', 'ING-01', 'ING-13', 'ING-04', 'ING-08', 'ING-03', 'ING-10', 'ING-09', 'ING-06', 'ING-12']);
+        $hoy = collect(['ING-01', 'ING-08', 'ING-02', 'ING-07', 'ING-04', 'ING-05', 'ING-09', 'ING-06', 'ING-03', 'ING-08', 'ING-02', 'ING-05', 'ING-09', 'ING-06', 'ING-01']);
         foreach ($hoy as $n => $codigo) {
             $contrato = $contratos->firstWhere('edificio_id', $edificios[$codigo]->id);
             VisitaMantenimiento::create([
@@ -168,7 +150,7 @@ class IngenieriaDemoSeeder extends Seeder
             ]);
         }
 
-        $this->command?->info('Datos de ingeniería cargados: 14 edificios, 6 clientes, 3 técnicos.');
+        $this->command?->info('Datos de ingeniería cargados: 9 edificios reales, 6 clientes, 3 técnicos.');
     }
 
     /** 12 cuotas mensuales y sus cobros según el hábito de pago del cliente. */

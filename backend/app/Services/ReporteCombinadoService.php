@@ -47,6 +47,7 @@ class ReporteCombinadoService
         'mantenimientos' => ['Mantenimientos con zona y ubicación', 'Técnico', ['mantenimientos']],
         'ordenes_mantenimiento' => ['Órdenes de mantenimiento con repuesto utilizado', 'Técnico', ['ordenes-mantenimiento']],
         'emergencias' => ['Emergencias con ascensor, cliente y ubicación', 'Técnico', ['emergencias']],
+        'atencion_emergencias' => ['Atención de emergencias: tiempos y acierto de la sugerencia', 'Técnico', ['emergencias']],
         'kardex' => ['Kardex de bienes con grupo y existencias por almacén', 'Almacenes', ['insumos']],
         'inventario_almacen' => ['Inventario por almacén, regional y país', 'Almacenes', ['almacenes', 'movimientos-almacen', 'insumos']],
         'movimientos' => ['Movimientos de almacén con bien, regional y compra', 'Almacenes', ['movimientos-almacen']],
@@ -100,7 +101,8 @@ class ReporteCombinadoService
 
         $this->ubicacion = new UbicacionResolver;
         $metodo = 'reporte'.str_replace('_', '', ucwords($clave, '_'));
-        ['columnas' => $columnas, 'filas' => $filas] = $this->$metodo();
+        // Los reportes de indicadores agregan por grupos: reciben los filtros para aplicarlos antes de agrupar.
+        ['columnas' => $columnas, 'filas' => $filas] = $this->$metodo($filtros);
         $filas = $this->filtrar(collect($filas), $filtros);
 
         return [
@@ -271,6 +273,55 @@ class ReporteCombinadoService
         ] + $this->ubic($e->ascensor) + ['_fecha' => $this->fecha($e->created_at)])->all();
 
         return ['columnas' => ['ascensor' => 'Ascensor', 'cliente' => 'Cliente / edificio', 'modelo' => 'Modelo', 'gravedad' => 'Gravedad', 'descripcion' => 'Falla', 'situacion' => 'Situación', 'fecha' => 'Reportada'] + UbicacionResolver::COLUMNAS, 'filas' => $filas];
+    }
+
+    /**
+     * Indicadores del despacho por criticidad: cantidad, minutos promedio hasta asignar técnico y hasta
+     * solucionar, y % de acierto de la sugerencia (criticidad final = criticidad sugerida).
+     * Filtros propios: desde/hasta (fecha de reporte) y criticidad.
+     */
+    private function reporteAtencionEmergencias(array $f = []): array
+    {
+        $emergencias = Emergencia::query()
+            ->when($f['desde'] ?? null, fn ($q, $d) => $q->whereDate('created_at', '>=', $d))
+            ->when($f['hasta'] ?? null, fn ($q, $h) => $q->whereDate('created_at', '<=', $h))
+            ->when($f['criticidad'] ?? null, fn ($q, $c) => $q->where('criticidad', $c))
+            ->get(['id', 'criticidad', 'criticidad_sugerida', 'created_at', 'fecha_asignacion', 'fecha_solucion']);
+
+        // Minutos promedio desde que se reportó hasta $campo, entre las que ya lo tienen.
+        $minutos = function ($grupo, string $campo) {
+            $con = $grupo->filter(fn ($e) => $e->{$campo});
+
+            return $con->isEmpty() ? null : round($con->avg(fn ($e) => $e->created_at->diffInMinutes($e->{$campo})), 1);
+        };
+        $fila = function (string $etiqueta, $grupo) use ($minutos) {
+            $sugeridas = $grupo->whereNotNull('criticidad_sugerida');
+
+            return [
+                'criticidad' => $etiqueta,
+                'cantidad' => $grupo->count(),
+                'min_asignacion' => $minutos($grupo, 'fecha_asignacion'),
+                'min_solucion' => $minutos($grupo, 'fecha_solucion'),
+                'con_sugerencia' => $sugeridas->count(),
+                'acierto_pct' => $sugeridas->isEmpty() ? null
+                    : round($sugeridas->filter(fn ($e) => $e->criticidad === $e->criticidad_sugerida)->count() * 100 / $sugeridas->count(), 1),
+            ];
+        };
+
+        $filas = collect(config('sofia.criticidades'))
+            ->map(fn ($c, $codigo) => $fila($c['etiqueta'], $emergencias->where('criticidad', $codigo)))
+            ->filter(fn ($r) => $r['cantidad'] > 0)->values();
+        if ($emergencias->whereNull('criticidad')->isNotEmpty()) {
+            $filas->push($fila('Sin criticidad (anteriores al despacho)', $emergencias->whereNull('criticidad')));
+        }
+        if ($filas->count() > 1) {
+            $filas->push($fila('TOTAL', $emergencias));
+        }
+
+        return ['columnas' => [
+            'criticidad' => 'Criticidad', 'cantidad' => 'Emergencias', 'min_asignacion' => 'Asignación promedio (min)',
+            'min_solucion' => 'Solución promedio (min)', 'con_sugerencia' => 'Con sugerencia', 'acierto_pct' => 'Acierto de la sugerencia (%)',
+        ], 'filas' => $filas->all()];
     }
 
     // ------------------------------------------------------------------ Almacenes

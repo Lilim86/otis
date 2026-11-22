@@ -169,7 +169,8 @@ class IngenieriaApiTest extends TestCase
         $cliente->assignRole('Cliente');
         Sanctum::actingAs($cliente);
         $this->getJson('/api/pagos-qr')->assertOk()->assertJsonPath('data.cuenta', '10000067980637')->assertJsonPath('data.personalizado', false);
-        $this->get('/api/pagos-qr/imagen')->assertOk()->assertHeader('content-type', 'image/png');
+        // Sin imagen subida, el sistema genera el QR.
+        $this->get('/api/pagos-qr/imagen')->assertOk()->assertHeader('content-type', 'image/svg+xml');
         $this->postJson('/api/cobranzas/qr', ['banco' => 'X', 'cuenta' => '1', 'titular' => 'Y'])->assertForbidden();
 
         Sanctum::actingAs($this->admin);

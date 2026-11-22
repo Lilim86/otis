@@ -45,7 +45,7 @@ class PermisosSeeder extends Seeder
             'Técnico' => ['ingenieria', 'visitas-mantenimiento', 'clasificadores-tecnicos', 'ascensores', 'equipos', 'mantenimientos', 'ordenes-mantenimiento', 'emergencias', 'repuestos', 'contratos-tecnicos'],
             'Almacenes' => ['almacenes', 'insumos', 'grupos-bienes', 'movimientos-almacen', 'compras', 'facturas-proveedor'],
             'Financiero' => ['bancos', 'cuentas-bancarias', 'comprobantes', 'pagos-clientes', 'ingresos-tesoreria', 'traspasos-cuentas', 'ordenes-cancelacion', 'fondos-rendir', 'rendiciones-fondo', 'cobranzas'],
-            'Recursos Humanos' => ['cargos', 'profesiones', 'personal', 'planillas'],
+            'Recursos Humanos' => ['cargos', 'profesiones', 'personal', 'planillas', 'asistencias', 'ausencias', 'contratos-tecnicos'],
         ];
 
         $consulta = Permission::where('name', 'like', '%.ver')->where('name', 'not like', 'seguridad.%')
@@ -70,7 +70,9 @@ class PermisosSeeder extends Seeder
                 'pedidos-catalogo.ver', 'pedidos-catalogo.editar',
                 'personas.ver', 'personas.crear', 'personas.editar',
                 'empresas.ver', 'edificios.ver', 'contratos.ver', 'personal.ver',
-                'emergencias.ver', 'emergencias.crear', 'ordenes-mantenimiento.ver', 'mantenimientos.ver',
+                // Recibe la llamada, confirma o corrige la criticidad y despacha al técnico desde la bandeja.
+                'emergencias.ver', 'emergencias.crear', 'emergencias.editar', 'emergencias.asignar',
+                'ascensores.ver', 'repuestos.ver', 'ordenes-mantenimiento.ver', 'mantenimientos.ver',
                 // Coordina con el técnico: ve el cronograma de visitas.
                 'visitas-mantenimiento.ver',
             ],

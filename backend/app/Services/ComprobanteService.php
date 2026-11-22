@@ -59,7 +59,7 @@ class ComprobanteService
 
     public function datos(Cobranza $c, string $tipo): array
     {
-        $c->loadMissing(['contrato.empresa', 'contrato.edificio', 'cuota', 'cuentaBancaria.banco']);
+        $c->loadMissing(['contrato.empresa', 'contrato.edificio', 'cuota', 'cuentaBancaria.banco', 'cobrador']);
         $empresa = $c->contrato?->empresa;
         $edificio = $c->contrato?->edificio;
         $u = (new UbicacionResolver)->de($empresa ?? $edificio);
@@ -105,10 +105,18 @@ class ComprobanteService
             // El cobrador dice el método; en las cobranzas cargadas en la oficina se deduce del depósito.
             'forma' => [
                 'efectivo' => $c->metodo_pago ? $c->metodo_pago === 'EFECTIVO' : ! $c->comprobante_deposito && ! $c->cuenta_bancaria_id,
+                'qr' => $c->metodo_pago === 'QR' ? ($c->comprobante_deposito ?: 'X') : null,
                 'cheque' => $c->nro_cheque,
                 'banco' => $c->metodo_pago === 'CHEQUE' ? $c->banco_cheque : ($c->cuentaBancaria?->banco?->sigla ?: $c->cuentaBancaria?->banco?->nombre),
-                'transferencia' => $c->comprobante_deposito,
+                'transferencia' => $c->metodo_pago === 'QR' ? null : $c->comprobante_deposito,
             ],
+            // El ejecutivo de cobranzas que firma el recibo.
+            'cobrador' => $c->cobrador?->nombre_completo,
+            // QR de verificación: con él se coteja el recibo impreso contra el sistema.
+            'verificacion' => $this->qrTexto(implode('|', [
+                'RECIBO '.$base['numero'], Carbon::parse($c->fecha_cobro)->format('d/m/Y'), 'Bs '.number_format($monto, 2, '.', ''),
+                'CLIENTE '.($base['cliente']['codigo'] ?? 'S/C'), 'CONTRATO '.($base['contrato'] ?? 'S/N'), 'NIT EMISOR '.config('sofia.emisor.nit'),
+            ]), 90),
             'pago_total' => $pagoTotal,
             // Un pago por transferencia tiene un concepto genérico: el servicio lo dice la cuota.
             'servicio' => $this->tipoServicio(trim("{$c->concepto} {$c->cuota?->concepto}")),
@@ -163,8 +171,13 @@ class ComprobanteService
      */
     private function qrFactura(string $numero, Carbon $fecha, float $monto, ?string $nitCliente): string
     {
-        $texto = implode('|', ['NIT '.config('sofia.emisor.nit'), "FACTURA {$numero}", $fecha->format('d/m/Y'), 'Bs '.number_format($monto, 2, '.', ''), 'CLIENTE '.($nitCliente ?: 'S/N')]);
-        $svg = (new Writer(new ImageRenderer(new RendererStyle(180, 1), new SvgImageBackEnd)))->writeString($texto);
+        return $this->qrTexto(implode('|', ['NIT '.config('sofia.emisor.nit'), "FACTURA {$numero}", $fecha->format('d/m/Y'), 'Bs '.number_format($monto, 2, '.', ''), 'CLIENTE '.($nitCliente ?: 'S/N')]));
+    }
+
+    /** QR en SVG (sin GD) como data URI, para incrustarlo en los PDF. */
+    private function qrTexto(string $texto, int $tamano = 180): string
+    {
+        $svg = (new Writer(new ImageRenderer(new RendererStyle($tamano, 1), new SvgImageBackEnd)))->writeString($texto);
 
         return 'data:image/svg+xml;base64,'.base64_encode($svg);
     }
@@ -182,8 +195,8 @@ class ComprobanteService
                 'modelo' => true, 'emisor' => $emisor, 'numero' => null, 'fecha' => null,
                 'cliente' => ['nombre' => null, 'nit' => null, 'codigo' => null, 'edificio' => null, 'direccion' => null],
                 'contrato' => null, 'total' => null, 'total_letras' => null, 'suma_letras' => null,
-                'forma' => ['efectivo' => false, 'cheque' => null, 'banco' => null, 'transferencia' => null],
-                'pago_total' => null, 'servicio' => null, 'gestion' => null, 'meses' => [],
+                'forma' => ['efectivo' => false, 'qr' => null, 'cheque' => null, 'banco' => null, 'transferencia' => null],
+                'pago_total' => null, 'servicio' => null, 'gestion' => null, 'meses' => [], 'cobrador' => null, 'verificacion' => null,
             ];
         }
 

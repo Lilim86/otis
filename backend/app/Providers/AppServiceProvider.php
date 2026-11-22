@@ -2,8 +2,11 @@
 
 namespace App\Providers;
 
+use App\Contracts\ClasificadorEmergencias;
 use App\Models\User;
 use App\Services\AccesoService;
+use App\Services\Clasificador\ClasificadorHttp;
+use App\Services\Clasificador\ClasificadorPorReglas;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
@@ -16,7 +19,10 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // Despacho de emergencias: hoy clasifica por reglas; el modelo de IA (http) es una etapa posterior.
+        $this->app->bind(ClasificadorEmergencias::class, fn ($app) => config('despacho.driver', 'reglas') === 'http'
+            ? $app->make(ClasificadorHttp::class)
+            : $app->make(ClasificadorPorReglas::class));
     }
 
     public function boot(): void
