@@ -4,6 +4,8 @@ namespace App\Livewire;
 
 use App\Models\OrdenMantenimiento;
 use App\Models\Repuesto;
+use App\Services\OrdenMantenimientoService;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -70,20 +72,11 @@ class GestionMantenimiento extends Component
 
     public function finalizarOrden($id)
     {
-        $orden = OrdenMantenimiento::findOrFail($id);
-
-        if ($orden->situacion !== 'Finalizado') {
-            // Lógica inteligente: Descontar del inventario
-            if ($orden->repuesto_id && $orden->cantidad_utilizada > 0) {
-                $repuesto = Repuesto::find($orden->repuesto_id);
-                if ($repuesto && $repuesto->stock >= $orden->cantidad_utilizada) {
-                    $repuesto->stock -= $orden->cantidad_utilizada;
-                    $repuesto->save();
-                }
-            }
-
-            $orden->situacion = 'Finalizado';
-            $orden->save();
+        // Misma regla que la API: el insumo sale del almacén (kárdex); ya no se descuenta repuestos.stock.
+        try {
+            app(OrdenMantenimientoService::class)->finalizar(OrdenMantenimiento::findOrFail($id));
+        } catch (ValidationException $e) {
+            session()->flash('error', collect($e->errors())->flatten()->first());
         }
     }
 

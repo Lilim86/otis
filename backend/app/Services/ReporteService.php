@@ -199,12 +199,13 @@ class ReporteService
     /** Reparaciones (emergencias) sin solucionar con más de $dias días. */
     private function alertaReparaciones(int $dias): array
     {
-        return Emergencia::with('ascensor.zona')->where('situacion', '!=', 'Solucionado')
+        return Emergencia::with(['equipo.edificio.zona', 'ascensor.zona'])->where('situacion', '!=', 'Solucionado')
             ->where('created_at', '<=', now()->subDays($dias))->orderBy('created_at')->get()
             ->map(fn ($e) => [
-                'ascensor' => $e->ascensor?->codigo,
-                'edificio' => $e->ascensor?->cliente_edificio,
-                'zona' => $e->ascensor?->zona?->nombre,
+                // Equipo (modelo actual); si es una emergencia vieja sin equipo, el ascensor histórico.
+                'ascensor' => $e->equipo?->codigo ?? $e->ascensor?->codigo,
+                'edificio' => $e->equipo?->edificio?->denominacion ?? $e->ascensor?->cliente_edificio,
+                'zona' => $e->equipo?->edificio?->zona?->nombre ?? $e->ascensor?->zona?->nombre,
                 'gravedad' => $e->gravedad,
                 'situacion' => $e->situacion,
                 'reportada' => $e->created_at->toDateString(),

@@ -13,7 +13,32 @@ class OrdenMantenimiento extends Auditable
         'repuesto_id',
         'cantidad_utilizada',
         'emergencia_id',
+        'equipo_id',
+        'visita_id',
+        'insumo_id',
+        'almacen_id',
     ];
+
+    public function equipo()
+    {
+        return $this->belongsTo(Equipo::class, 'equipo_id');
+    }
+
+    public function visita()
+    {
+        return $this->belongsTo(VisitaMantenimiento::class, 'visita_id');
+    }
+
+    /** Insumo (repuesto o material) que se usa: sale del almacén al finalizar la orden. */
+    public function insumo()
+    {
+        return $this->belongsTo(Insumo::class, 'insumo_id');
+    }
+
+    public function almacen()
+    {
+        return $this->belongsTo(Almacen::class, 'almacen_id');
+    }
 
     /** Emergencia que originó la orden (si nació de una). */
     public function emergencia()
@@ -21,7 +46,7 @@ class OrdenMantenimiento extends Auditable
         return $this->belongsTo(Emergencia::class, 'emergencia_id');
     }
 
-    // Esta función conecta la orden con el repuesto utilizado
+    // Histórico (módulo obsoleto): repuesto de la tabla vieja; ahora se usa insumo_id.
     public function repuesto()
     {
         return $this->belongsTo(Repuesto::class);

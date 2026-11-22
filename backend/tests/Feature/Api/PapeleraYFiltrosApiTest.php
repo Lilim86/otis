@@ -18,7 +18,7 @@ class PapeleraYFiltrosApiTest extends TestCase
 
     private const RECURSOS = [
         'usuarios', 'paises', 'departamentos', 'provincias', 'municipios', 'zonas', 'vias-acceso',
-        'clasificadores-tecnicos', 'mantenimientos', 'ascensores', 'emergencias', 'equipos', 'repuestos',
+        'clasificadores-tecnicos', 'emergencias', 'equipos', // ascensores, mantenimientos y repuestos: obsoletos, sin papelera
         'ordenes-mantenimiento', 'cargos', 'profesiones', 'personal', 'empresas', 'edificios',
         'contratos', 'insumos', 'bancos', 'cuentas-bancarias', 'cobranzas',
     ];

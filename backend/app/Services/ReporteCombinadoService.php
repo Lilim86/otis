@@ -256,23 +256,26 @@ class ReporteCombinadoService
 
     private function reporteOrdenesMantenimiento(): array
     {
-        $filas = OrdenMantenimiento::with('repuesto')->orderByDesc('fecha_programada')->get()->map(fn ($o) => [
-            'orden' => $o->codigo_orden, 'equipo' => $o->equipo_ascensor, 'fecha_programada' => $this->fecha($o->fecha_programada), 'situacion' => $o->situacion,
-            'trabajo' => $o->descripcion_trabajo, 'repuesto' => $o->repuesto ? "{$o->repuesto->codigo_parte} - {$o->repuesto->nombre}" : null,
-            'ubicacion_almacen' => $o->repuesto?->ubicacion_almacen, 'cantidad' => $o->cantidad_utilizada, '_fecha' => $this->fecha($o->fecha_programada),
+        $filas = OrdenMantenimiento::with(['equipo.edificio', 'insumo', 'almacen', 'repuesto'])->orderByDesc('fecha_programada')->get()->map(fn ($o) => [
+            'orden' => $o->codigo_orden, 'equipo' => $o->equipo?->codigo ?? $o->equipo_ascensor, 'edificio' => $o->equipo?->edificio?->denominacion,
+            'fecha_programada' => $this->fecha($o->fecha_programada), 'situacion' => $o->situacion, 'trabajo' => $o->descripcion_trabajo,
+            // Insumo del almacén; las órdenes viejas sin migrar muestran el repuesto histórico.
+            'repuesto' => $o->insumo ? "{$o->insumo->codigo} - {$o->insumo->descripcion}" : ($o->repuesto ? "{$o->repuesto->codigo_parte} - {$o->repuesto->nombre}" : null),
+            'ubicacion_almacen' => $o->almacen?->nombre ?? $o->repuesto?->ubicacion_almacen, 'cantidad' => $o->cantidad_utilizada, '_fecha' => $this->fecha($o->fecha_programada),
         ])->all();
 
-        return ['columnas' => ['orden' => 'Orden', 'equipo' => 'Equipo / ascensor', 'fecha_programada' => 'Fecha programada', 'situacion' => 'Situación', 'trabajo' => 'Trabajo', 'repuesto' => 'Repuesto utilizado', 'ubicacion_almacen' => 'Ubicación en almacén', 'cantidad' => 'Cantidad'], 'filas' => $filas];
+        return ['columnas' => ['orden' => 'Orden', 'equipo' => 'Equipo', 'edificio' => 'Edificio', 'fecha_programada' => 'Fecha programada', 'situacion' => 'Situación', 'trabajo' => 'Trabajo', 'repuesto' => 'Insumo utilizado', 'ubicacion_almacen' => 'Almacén', 'cantidad' => 'Cantidad'], 'filas' => $filas];
     }
 
     private function reporteEmergencias(): array
     {
-        $filas = Emergencia::with('ascensor')->orderByDesc('id')->get()->map(fn ($e) => [
-            'ascensor' => $e->ascensor?->codigo, 'cliente' => $e->ascensor?->cliente_edificio, 'modelo' => $e->ascensor?->modelo,
+        $filas = Emergencia::with(['equipo.edificio', 'ascensor'])->orderByDesc('id')->get()->map(fn ($e) => [
+            'ascensor' => $e->equipo?->codigo ?? $e->ascensor?->codigo, 'cliente' => $e->equipo?->edificio?->denominacion ?? $e->ascensor?->cliente_edificio,
+            'modelo' => $e->equipo?->modelo ?? $e->ascensor?->modelo,
             'gravedad' => $e->gravedad, 'descripcion' => $e->descripcion_fallo, 'situacion' => $e->situacion, 'fecha' => $this->fecha($e->created_at),
-        ] + $this->ubic($e->ascensor) + ['_fecha' => $this->fecha($e->created_at)])->all();
+        ] + $this->ubic($e->equipo?->edificio ?? $e->ascensor) + ['_fecha' => $this->fecha($e->created_at)])->all();
 
-        return ['columnas' => ['ascensor' => 'Ascensor', 'cliente' => 'Cliente / edificio', 'modelo' => 'Modelo', 'gravedad' => 'Gravedad', 'descripcion' => 'Falla', 'situacion' => 'Situación', 'fecha' => 'Reportada'] + UbicacionResolver::COLUMNAS, 'filas' => $filas];
+        return ['columnas' => ['ascensor' => 'Equipo', 'cliente' => 'Cliente / edificio', 'modelo' => 'Modelo', 'gravedad' => 'Gravedad', 'descripcion' => 'Falla', 'situacion' => 'Situación', 'fecha' => 'Reportada'] + UbicacionResolver::COLUMNAS, 'filas' => $filas];
     }
 
     /**

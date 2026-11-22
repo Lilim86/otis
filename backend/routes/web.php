@@ -23,7 +23,6 @@ use App\Livewire\GestionPersonal;
 use App\Livewire\GestionProfesiones;
 use App\Livewire\GestionProvincias;
 use App\Livewire\GestionReportes;
-use App\Livewire\GestionRepuestos;
 use App\Livewire\GestionUsuarios;
 use App\Livewire\GestionViasAcceso;
 use App\Livewire\GestionZonas;
@@ -65,7 +64,7 @@ Route::middleware([
     Route::get('/tecnico/clasificadores', GestionClasificadoresTecnicos::class)->middleware('modulo:clasificadores-tecnicos')->name('tecnico.clasificadores');
     Route::get('/tecnico/mantenimiento', GestionMantenimiento::class)->middleware('modulo:mantenimientos,ordenes-mantenimiento')->name('tecnico.mantenimiento');
     Route::get('/tecnico/emergencias', GestionEmergencias::class)->middleware('modulo:emergencias')->name('tecnico.emergencias');
-    Route::get('/tecnico/repuestos', GestionRepuestos::class)->middleware('modulo:repuestos')->name('tecnico.repuestos');
+    // Repuestos: módulo obsoleto (Fase 1). Ahora son insumos del almacén; la pantalla vieja ya no se publica.
     Route::get('/tecnico/equipos', GestionEquipos::class)->middleware('modulo:equipos')->name('tecnico.equipos');
 
     // MÓDULO DE RECURSOS HUMANOS

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Resources\RegistroResource;
-use App\Models\Ascensor;
+use App\Models\Equipo;
 use App\Models\Emergencia;
 use App\Services\DespachoService;
 use Illuminate\Database\Eloquent\Model;
@@ -20,22 +20,23 @@ class EmergenciaController extends CrudController
 {
     protected string $modelo = Emergencia::class;
 
-    protected array $con = ['ascensor.zona', 'tecnico.zonaBase', 'repuestoSugerido'];
+    protected array $con = ['equipo.edificio.zona', 'tecnico.zonaBase', 'insumoSugerido', 'visita'];
 
     protected array $buscar = ['descripcion_fallo'];
 
-    protected array $filtros = ['ascensor_id', 'gravedad', 'situacion', 'criticidad', 'tecnico_id'];
+    protected array $filtros = ['equipo_id', 'gravedad', 'situacion', 'criticidad', 'tecnico_id'];
 
     protected array $fechas = ['created_at'];
 
-    protected array $padres = ['ascensor' => 'ascensor'];
+    protected array $padres = ['equipo' => 'equipo'];
 
     public function __construct(private DespachoService $despacho) {}
 
     protected function reglas(?Model $registro): array
     {
         return [
-            'ascensor_id' => ['required', $this->existe('ascensores')],
+            // Los ascensores pasaron a equipos (módulo único).
+            'equipo_id' => ['required', $this->existe('equipos')],
             // La gravedad heredada se deduce de la criticidad; se sigue aceptando por compatibilidad.
             'gravedad' => ['nullable', 'in:Leve,Moderada,Crítica'],
             'criticidad' => ['nullable', Rule::in(array_keys(config('sofia.criticidades')))],
@@ -58,7 +59,7 @@ class EmergenciaController extends CrudController
 
         $emergencia = DB::transaction(function () use ($datos) {
             $e = new Emergencia($datos + $this->valoresPorDefecto());
-            $e->setRelation('ascensor', Ascensor::find($datos['ascensor_id']));
+            $e->setRelation('equipo', Equipo::with('edificio')->find($datos['equipo_id']));
             // Si solo llegó la gravedad antigua, se toma como punto de partida de la criticidad.
             if (empty($datos['criticidad']) && ! empty($datos['gravedad'])) {
                 $e->criticidad = ['Crítica' => 'ALTA', 'Moderada' => 'MEDIA', 'Leve' => 'BAJA'][$datos['gravedad']];
@@ -111,13 +112,13 @@ class EmergenciaController extends CrudController
             'gravedad' => $e->gravedad, 'situacion' => $e->situacion, 'personas_atrapadas' => $e->personas_atrapadas,
             'descripcion' => $e->descripcion_fallo, 'reportada_en' => $e->created_at?->toIso8601String(),
             'minutos' => (int) $e->created_at?->diffInMinutes($ahora),
-            'ascensor' => $e->ascensor ? ['id' => $e->ascensor->id, 'codigo' => $e->ascensor->codigo, 'edificio' => $e->ascensor->cliente_edificio, 'modelo' => $e->ascensor->modelo] : null,
-            'zona' => $e->ascensor?->zona?->nombre,
+            'equipo' => $e->equipo ? ['id' => $e->equipo->id, 'codigo' => $e->equipo->codigo, 'descripcion' => $e->equipo->descripcion, 'edificio' => $e->equipo->edificio?->denominacion, 'modelo' => $e->equipo->modelo] : null,
+            'zona' => $e->equipo?->edificio?->zona?->nombre,
             'tecnico' => $e->tecnico ? ['id' => $e->tecnico->id, 'nombre' => $e->tecnico->nombre_completo] : null,
             'fecha_asignacion' => $e->fecha_asignacion?->toIso8601String(),
             'sugerencia' => [
                 'criticidad' => $e->criticidad_sugerida, 'componente' => $e->componente_sugerido,
-                'repuesto' => $e->repuestoSugerido ? ['id' => $e->repuestoSugerido->id, 'nombre' => $e->repuestoSugerido->nombre, 'stock' => $e->repuestoSugerido->stock] : null,
+                'repuesto' => $e->insumoSugerido ? ['id' => $e->insumoSugerido->id, 'nombre' => $e->insumoSugerido->descripcion, 'stock' => (float) $e->insumoSugerido->stock_actual] : null,
                 'confianza' => $e->confianza_sugerencia, 'origen' => $e->origen_sugerencia,
             ],
         ])->values()]);

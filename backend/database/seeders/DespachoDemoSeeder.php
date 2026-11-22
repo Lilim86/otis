@@ -2,25 +2,27 @@
 
 namespace Database\Seeders;
 
-use App\Models\Ascensor;
+use App\Models\Almacen;
 use App\Models\Cargo;
 use App\Models\Departamento;
 use App\Models\Edificio;
 use App\Models\Emergencia;
+use App\Models\Equipo;
 use App\Models\Municipio;
 use App\Models\OrdenMantenimiento;
 use App\Models\Pais;
 use App\Models\Personal;
 use App\Models\Profesion;
 use App\Models\Provincia;
-use App\Models\Repuesto;
+use App\Models\Insumo;
 use App\Models\Zona;
 use App\Services\DespachoService;
+use App\Services\InventarioService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Datos de demostración del despacho de emergencias: zonas de La Paz, un ascensor por cada edificio real,
+ * Datos de demostración del despacho de emergencias: zonas de La Paz, un equipo por cada edificio real,
  * 2 técnicos con zona base, repuestos y 10 emergencias (resueltas, en proceso y por atender) clasificadas
  * con el clasificador configurado. Las fallas y los técnicos son INVENTADOS.
  * Es repetible. Ejecutar: php artisan db:seed --class=DespachoDemoSeeder
@@ -72,20 +74,24 @@ class DespachoDemoSeeder extends Seeder
         $despacho = app(DespachoService::class);
         $ahora = now();
 
-        // Geografía mínima de La Paz para ubicar ascensores y técnicos.
+        // Geografía mínima de La Paz para ubicar edificios y técnicos.
         $pais = Pais::firstOrCreate(['codigo_iso' => 'BO'], ['nombre' => 'BOLIVIA']);
         $depto = Departamento::firstOrCreate(['pais_id' => $pais->id, 'nombre' => 'LA PAZ']);
         $provincia = Provincia::firstOrCreate(['departamento_id' => $depto->id, 'nombre' => 'PEDRO DOMINGO MURILLO']);
         $municipio = Municipio::firstOrCreate(['provincia_id' => $provincia->id, 'nombre' => 'NUESTRA SEÑORA DE LA PAZ']);
         $zonas = collect(self::ZONAS)->unique()->mapWithKeys(fn ($z) => [$z => Zona::firstOrCreate(['municipio_id' => $municipio->id, 'nombre' => $z])]);
 
-        // Un ascensor por edificio real (si el edificio existe).
-        $ascensores = collect(self::ZONAS)->mapWithKeys(function ($zona, $codigo) use ($zonas) {
+        // El primer equipo (ascensor) de cada edificio real; si no tiene, se le crea uno. El edificio recibe su zona.
+        $equipos = collect(self::ZONAS)->mapWithKeys(function ($zona, $codigo) use ($zonas) {
             $edificio = Edificio::withTrashed()->where('codigo_edificio', $codigo)->first();
+            if ($edificio && ! $edificio->zona_id) {
+                $edificio->forceFill(['zona_id' => $zonas[$zona]->id])->saveQuietly();
+            }
+            $equipo = $edificio?->equipos()->orderBy('id')->first() ?? Equipo::firstOrCreate(['codigo' => "{$codigo}-ASC-1"], [
+                'descripcion' => 'Ascensor de pasajeros 1', 'edificio_id' => $edificio?->id, 'marca' => 'OTIS', 'modelo' => 'Gen2',
+            ]);
 
-            return [$codigo => Ascensor::firstOrCreate(['codigo' => "ASC-{$codigo}"], [
-                'cliente_edificio' => $edificio?->denominacion ?? $codigo, 'zona_id' => $zonas[$zona]->id, 'modelo' => mt_rand(0, 1) ? 'Gen2' : 'Gen2 Life',
-            ])];
+            return [$codigo => $equipo->load('edificio')];
         });
 
         // Dos técnicos de guardia con zona base; los técnicos demo que ya existían también reciben una.
@@ -101,15 +107,25 @@ class DespachoDemoSeeder extends Seeder
             Personal::where('ci', $ci)->whereNull('zona_base_id')->update(['zona_base_id' => $zonas[$zona]->id]);
         }
 
-        $repuestos = collect(self::REPUESTOS)->mapWithKeys(fn ($r) => [$r[0] => Repuesto::firstOrCreate(['codigo_parte' => $r[0]], ['nombre' => $r[1], 'stock' => $r[2], 'precio' => mt_rand(80, 2500), 'ubicacion_almacen' => 'Almacén central La Paz'])]);
+        // Repuestos = insumos del almacén de repuestos, con su saldo inicial cargado en el kárdex.
+        $almacen = Almacen::firstOrCreate(['codigo' => 'ALM-R-LPZ'], ['nombre' => 'ALMACEN DE REPUESTOS LA PAZ', 'tipo_almacen' => 'R', 'regional_id' => $depto->id]);
+        $inventario = app(InventarioService::class);
+        $repuestos = collect(self::REPUESTOS)->mapWithKeys(function ($r) use ($almacen, $inventario) {
+            $insumo = Insumo::firstOrCreate(['codigo' => $r[0]], ['descripcion' => $r[1], 'tipo' => 'REPUESTO', 'tipo_almacen' => 'R', 'precio_compra_bs' => mt_rand(80, 2500)]);
+            if ($r[2] > 0 && ! $insumo->movimientos()->exists()) {
+                $inventario->registrar(['almacen_id' => $almacen->id, 'insumo_id' => $insumo->id, 'tipo' => 'INGRESO', 'cantidad' => $r[2], 'fecha' => today()->toDateString(), 'motivo' => 'INICIAL', 'referencia' => 'Stock inicial (demo)']);
+            }
+
+            return [$r[0] => $insumo];
+        });
 
         foreach (self::EMERGENCIAS as $n => [$edificio, $descripcion, $atrapados, $horas, $situacion, $corregida, $repuesto]) {
             $reportada = $ahora->copy()->subMinutes((int) ($horas * 60));
 
-            $e = new Emergencia(['ascensor_id' => $ascensores[$edificio]->id, 'descripcion_fallo' => "{$descripcion} (demo)", 'personas_atrapadas' => $atrapados, 'situacion' => 'Reportado']);
+            $e = new Emergencia(['equipo_id' => $equipos[$edificio]->id, 'descripcion_fallo' => "{$descripcion} (demo)", 'personas_atrapadas' => $atrapados, 'situacion' => 'Reportado']);
             // La hora en que se reportó (Eloquent respeta created_at si ya viene puesto).
             $e->created_at = $reportada;
-            $e->setRelation('ascensor', $ascensores[$edificio]);
+            $e->setRelation('equipo', $equipos[$edificio]);
             $despacho->clasificar($e)->save();
 
             // La oficina corrigió la criticidad sugerida en algunos casos.
@@ -125,12 +141,12 @@ class DespachoDemoSeeder extends Seeder
             if ($situacion === 'Solucionado') {
                 $e->forceFill(['situacion' => 'Solucionado', 'fecha_solucion' => $e->fecha_llegada->copy()->addMinutes(mt_rand(40, 150))])->save();
                 OrdenMantenimiento::firstOrCreate(['codigo_orden' => 'OM-EMG-'.str_pad((string) $e->id, 4, '0', STR_PAD_LEFT)], [
-                    'equipo_ascensor' => $ascensores[$edificio]->codigo, 'fecha_programada' => $reportada->toDateString(), 'situacion' => 'Finalizado',
-                    'descripcion_trabajo' => "Atención de emergencia: {$descripcion}", 'repuesto_id' => $repuestos[$repuesto]->id,
+                    'equipo_id' => $equipos[$edificio]->id, 'equipo_ascensor' => $equipos[$edificio]->codigo, 'fecha_programada' => $reportada->toDateString(), 'situacion' => 'Finalizado',
+                    'descripcion_trabajo' => "Atención de emergencia: {$descripcion}", 'insumo_id' => $repuestos[$repuesto]->id, 'almacen_id' => $almacen->id,
                     'cantidad_utilizada' => 1, 'emergencia_id' => $e->id,
                 ]);
             }
         }
-        $this->command?->info('Despacho demo: '.count(self::EMERGENCIAS).' emergencias, 2 técnicos con zona base y '.$ascensores->count().' ascensores.');
+        $this->command?->info('Despacho demo: '.count(self::EMERGENCIAS).' emergencias, 2 técnicos con zona base y '.$equipos->count().' equipos.');
     }
 }

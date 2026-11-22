@@ -4,7 +4,8 @@ namespace Tests\Feature\Api;
 
 use App\Contracts\ClasificadorEmergencias;
 use App\Mail\EmergenciaAsignadaMail;
-use App\Models\Ascensor;
+use App\Models\Edificio;
+use App\Models\Equipo;
 use App\Models\Cargo;
 use App\Models\Departamento;
 use App\Models\Emergencia;
@@ -14,7 +15,7 @@ use App\Models\Pais;
 use App\Models\Personal;
 use App\Models\Profesion;
 use App\Models\Provincia;
-use App\Models\Repuesto;
+use App\Models\Insumo;
 use App\Models\User;
 use App\Models\Zona;
 use App\Services\Clasificador\ClasificadorHttp;
@@ -36,7 +37,7 @@ class DespachoEmergenciasApiTest extends TestCase
 
     private Zona $calacoto;
 
-    private Ascensor $ascensor;
+    private Equipo $equipo;
 
     protected function setUp(): void
     {
@@ -49,7 +50,8 @@ class DespachoEmergenciasApiTest extends TestCase
         $municipio = Municipio::create(['nombre' => 'LA PAZ', 'provincia_id' => Provincia::create(['nombre' => 'MURILLO', 'departamento_id' => $depto->id])->id]);
         $this->sopocachi = Zona::create(['nombre' => 'SOPOCACHI', 'municipio_id' => $municipio->id]);
         $this->calacoto = Zona::create(['nombre' => 'CALACOTO', 'municipio_id' => $municipio->id]);
-        $this->ascensor = Ascensor::create(['codigo' => 'ASC-001', 'cliente_edificio' => 'TORRE GIRASOLES', 'zona_id' => $this->sopocachi->id, 'modelo' => 'Gen2']);
+        $edificio = Edificio::create(['codigo_edificio' => 'ING-02', 'denominacion' => 'TORRE GIRASOLES', 'tipo_edificacion' => 'EDIFICIO_DEPARTAMENTOS', 'zona_id' => $this->sopocachi->id]);
+        $this->equipo = Equipo::create(['codigo' => 'ASC-001', 'descripcion' => 'Ascensor de pasajeros', 'edificio_id' => $edificio->id, 'marca' => 'OTIS', 'modelo' => 'Gen2']);
     }
 
     protected function tearDown(): void
@@ -69,8 +71,8 @@ class DespachoEmergenciasApiTest extends TestCase
 
     private function emergencia(array $datos = []): Emergencia
     {
-        $e = new Emergencia($datos + ['ascensor_id' => $this->ascensor->id, 'descripcion_fallo' => 'Falla', 'gravedad' => 'Moderada', 'situacion' => 'Reportado']);
-        $e->forceFill(array_intersect_key($datos, array_flip(['criticidad_sugerida', 'componente_sugerido', 'repuesto_sugerido_id', 'tecnico_id', 'fecha_asignacion', 'fecha_solucion'])))->save();
+        $e = new Emergencia($datos + ['equipo_id' => $this->equipo->id, 'descripcion_fallo' => 'Falla', 'gravedad' => 'Moderada', 'situacion' => 'Reportado']);
+        $e->forceFill(array_intersect_key($datos, array_flip(['criticidad_sugerida', 'componente_sugerido', 'insumo_sugerido_id', 'tecnico_id', 'fecha_asignacion', 'fecha_solucion'])))->save();
 
         return $e;
     }
@@ -82,14 +84,14 @@ class DespachoEmergenciasApiTest extends TestCase
         $reglas = app(ClasificadorPorReglas::class);
 
         // Aunque el texto hable de algo menor, si hay gente adentro es crítico.
-        $this->assertSame('CRITICA', $reglas->clasificar('La luz de la cabina parpadea', $this->ascensor, true)['criticidad']);
-        $this->assertSame('CRITICA', $reglas->clasificar('Hay dos personas ATRAPADAS entre pisos', $this->ascensor)['criticidad']);
+        $this->assertSame('CRITICA', $reglas->clasificar('La luz de la cabina parpadea', $this->equipo, true)['criticidad']);
+        $this->assertSame('CRITICA', $reglas->clasificar('Hay dos personas ATRAPADAS entre pisos', $this->equipo)['criticidad']);
         $this->assertSame('CRITICA', $reglas->clasificar('Ascensor detenido con gente adentro', null)['criticidad']);
     }
 
     public function test_ruido_en_puerta_es_media_y_componente_puertas(): void
     {
-        $s = app(ClasificadorPorReglas::class)->clasificar('Hace ruido en la puerta al cerrar', $this->ascensor);
+        $s = app(ClasificadorPorReglas::class)->clasificar('Hace ruido en la puerta al cerrar', $this->equipo);
 
         $this->assertSame(['MEDIA', 'PUERTAS', 'REGLAS'], [$s['criticidad'], $s['componente'], $s['origen']]);
         $this->assertGreaterThan(55, $s['confianza']);
@@ -110,16 +112,16 @@ class DespachoEmergenciasApiTest extends TestCase
 
     public function test_el_repuesto_sugerido_es_el_mas_usado_en_ese_componente(): void
     {
-        $rodillo = Repuesto::create(['codigo_parte' => 'REP-1', 'nombre' => 'Rodillo de puerta', 'stock' => 5, 'precio' => 100, 'ubicacion_almacen' => 'A1']);
-        $sensor = Repuesto::create(['codigo_parte' => 'REP-2', 'nombre' => 'Sensor de puerta', 'stock' => 2, 'precio' => 300, 'ubicacion_almacen' => 'A2']);
-        $freno = Repuesto::create(['codigo_parte' => 'REP-3', 'nombre' => 'Zapata de freno', 'stock' => 1, 'precio' => 500, 'ubicacion_almacen' => 'A3']);
+        $rodillo = Insumo::create(['codigo' => 'REP-1', 'descripcion' => 'Rodillo de puerta', 'tipo' => 'REPUESTO']);
+        $sensor = Insumo::create(['codigo' => 'REP-2', 'descripcion' => 'Sensor de puerta', 'tipo' => 'REPUESTO']);
+        $freno = Insumo::create(['codigo' => 'REP-3', 'descripcion' => 'Zapata de freno', 'tipo' => 'REPUESTO']);
         $puerta = $this->emergencia(['componente_sugerido' => 'PUERTAS']);
         $frenos = $this->emergencia(['componente_sugerido' => 'FRENOS']);
         foreach ([[$puerta, $rodillo, 3], [$puerta, $sensor, 1], [$puerta, $rodillo, 2], [$frenos, $freno, 9]] as $n => [$e, $r, $c]) {
-            OrdenMantenimiento::create(['codigo_orden' => "OM-{$n}", 'equipo_ascensor' => 'ASC-001', 'fecha_programada' => '2026-11-01', 'descripcion_trabajo' => 'x', 'repuesto_id' => $r->id, 'cantidad_utilizada' => $c, 'emergencia_id' => $e->id]);
+            OrdenMantenimiento::create(['codigo_orden' => "OM-{$n}", 'equipo_id' => $this->equipo->id, 'equipo_ascensor' => 'ASC-001', 'fecha_programada' => '2026-11-01', 'descripcion_trabajo' => 'x', 'insumo_id' => $r->id, 'cantidad_utilizada' => $c, 'emergencia_id' => $e->id]);
         }
 
-        $s = app(ClasificadorPorReglas::class)->clasificar('La puerta no cierra', $this->ascensor);
+        $s = app(ClasificadorPorReglas::class)->clasificar('La puerta no cierra', $this->equipo);
         $this->assertSame($rodillo->id, $s['repuesto_id']);
         $this->assertNull(app(ClasificadorPorReglas::class)->clasificar('Algo raro', null)['repuesto_id']);
     }
@@ -143,26 +145,26 @@ class DespachoEmergenciasApiTest extends TestCase
 
     public function test_al_crear_se_clasifica_y_la_persona_puede_corregir(): void
     {
-        $r = $this->postJson('/api/emergencias', ['ascensor_id' => $this->ascensor->id, 'descripcion_fallo' => 'Hay personas atrapadas, la puerta no abre'])->assertCreated();
+        $r = $this->postJson('/api/emergencias', ['equipo_id' => $this->equipo->id, 'descripcion_fallo' => 'Hay personas atrapadas, la puerta no abre'])->assertCreated();
         $r->assertJsonPath('data.criticidad', 'CRITICA')->assertJsonPath('data.criticidad_sugerida', 'CRITICA')
             ->assertJsonPath('data.componente_sugerido', 'PUERTAS')->assertJsonPath('data.origen_sugerencia', 'REGLAS')
             ->assertJsonPath('data.gravedad', 'Crítica')->assertJsonPath('data.situacion', 'Reportado');
 
         // Si la persona elige otra criticidad, se respeta (la sugerencia queda guardada para medir el acierto).
-        $id = $this->postJson('/api/emergencias', ['ascensor_id' => $this->ascensor->id, 'descripcion_fallo' => 'Ruido fuerte al subir', 'criticidad' => 'ALTA'])
+        $id = $this->postJson('/api/emergencias', ['equipo_id' => $this->equipo->id, 'descripcion_fallo' => 'Ruido fuerte al subir', 'criticidad' => 'ALTA'])
             ->assertCreated()->assertJsonPath('data.criticidad', 'ALTA')->assertJsonPath('data.criticidad_sugerida', 'MEDIA')->json('data.id');
 
-        $this->putJson("/api/emergencias/{$id}", ['ascensor_id' => $this->ascensor->id, 'descripcion_fallo' => 'Ruido fuerte al subir', 'criticidad' => 'BAJA'])
+        $this->putJson("/api/emergencias/{$id}", ['equipo_id' => $this->equipo->id, 'descripcion_fallo' => 'Ruido fuerte al subir', 'criticidad' => 'BAJA'])
             ->assertOk()->assertJsonPath('data.criticidad', 'BAJA')->assertJsonPath('data.gravedad', 'Leve');
-        $this->postJson('/api/emergencias', ['ascensor_id' => $this->ascensor->id, 'descripcion_fallo' => 'x', 'criticidad' => 'URGENTISIMA'])->assertJsonValidationErrors('criticidad');
+        $this->postJson('/api/emergencias', ['equipo_id' => $this->equipo->id, 'descripcion_fallo' => 'x', 'criticidad' => 'URGENTISIMA'])->assertJsonValidationErrors('criticidad');
     }
 
     public function test_solucionar_guarda_la_hora_de_solucion(): void
     {
-        $id = $this->postJson('/api/emergencias', ['ascensor_id' => $this->ascensor->id, 'descripcion_fallo' => 'Detenido en el piso 3'])->json('data.id');
+        $id = $this->postJson('/api/emergencias', ['equipo_id' => $this->equipo->id, 'descripcion_fallo' => 'Detenido en el piso 3'])->json('data.id');
         Carbon::setTestNow('2026-11-22 11:30:00');
 
-        $this->putJson("/api/emergencias/{$id}", ['ascensor_id' => $this->ascensor->id, 'descripcion_fallo' => 'Detenido en el piso 3', 'situacion' => 'Solucionado'])->assertOk();
+        $this->putJson("/api/emergencias/{$id}", ['equipo_id' => $this->equipo->id, 'descripcion_fallo' => 'Detenido en el piso 3', 'situacion' => 'Solucionado'])->assertOk();
 
         $this->assertSame('2026-11-22 11:30:00', Emergencia::find($id)->fecha_solucion->toDateTimeString());
     }
@@ -204,7 +206,7 @@ class DespachoEmergenciasApiTest extends TestCase
         $c = $this->getJson("/api/emergencias/{$e->id}/candidatos")->assertOk()->json('data');
 
         $this->assertSame([$libre->id, $ocupado->id, $noDisponible->id], array_column($c, 'id'));
-        $this->assertStringContainsString('Misma zona del ascensor (SOPOCACHI)', $c[0]['motivo']);
+        $this->assertStringContainsString('Misma zona del equipo (SOPOCACHI)', $c[0]['motivo']);
         $this->assertStringContainsString('sin emergencias abiertas', $c[0]['motivo']);
         $this->assertStringContainsString('1 emergencia(s) abierta(s)', $c[1]['motivo']);
         $this->assertStringContainsString('no disponible', $c[2]['motivo']);
@@ -214,8 +216,8 @@ class DespachoEmergenciasApiTest extends TestCase
     public function test_el_motivo_avisa_si_hay_stock_del_repuesto_sugerido(): void
     {
         $this->tecnico('Ana', $this->sopocachi);
-        $sin = Repuesto::create(['codigo_parte' => 'REP-9', 'nombre' => 'Placa Gen2', 'stock' => 0, 'precio' => 1, 'ubicacion_almacen' => 'B']);
-        $e = $this->emergencia(['repuesto_sugerido_id' => $sin->id]);
+        $sin = Insumo::create(['codigo' => 'REP-9', 'descripcion' => 'Placa Gen2', 'tipo' => 'REPUESTO', 'stock_actual' => 0]);
+        $e = $this->emergencia(['insumo_sugerido_id' => $sin->id]);
 
         $this->assertStringContainsString('sin stock de Placa Gen2', app(DespachoService::class)->sugerirTecnico($e)[0]['motivo']);
     }
@@ -275,7 +277,7 @@ class DespachoEmergenciasApiTest extends TestCase
     public function test_la_orden_de_mantenimiento_puede_venir_de_una_emergencia(): void
     {
         $e = $this->emergencia();
-        $base = ['codigo_orden' => 'OM-1', 'equipo_ascensor' => 'ASC-001', 'fecha_programada' => '2026-11-22', 'descripcion_trabajo' => 'Cambio de rodillo'];
+        $base = ['codigo_orden' => 'OM-1', 'equipo_id' => $this->equipo->id, 'fecha_programada' => '2026-11-22', 'descripcion_trabajo' => 'Cambio de rodillo'];
 
         $this->postJson('/api/ordenes-mantenimiento', $base + ['emergencia_id' => $e->id])->assertCreated()->assertJsonPath('data.emergencia.id', $e->id);
         $this->postJson('/api/ordenes-mantenimiento', ['codigo_orden' => 'OM-2'] + $base + ['emergencia_id' => 999])->assertJsonValidationErrors('emergencia_id');

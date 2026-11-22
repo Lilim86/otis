@@ -3,7 +3,7 @@
 namespace App\Services\Clasificador;
 
 use App\Contracts\ClasificadorEmergencias;
-use App\Models\Ascensor;
+use App\Models\Equipo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -12,12 +12,12 @@ use Illuminate\Support\Str;
  * (en minúsculas y sin tildes).
  *  - Criticidad: gana la más grave que aparezca; sin coincidencias, MEDIA. Personas atrapadas => siempre CRITICA.
  *  - Componente: el que más palabras clave tenga en el texto; sin coincidencias, OTRO.
- *  - Repuesto: el más usado en las órdenes de mantenimiento de emergencias de ese mismo componente.
+ *  - Repuesto: el insumo más usado en las órdenes de mantenimiento de emergencias de ese mismo componente.
  *  - Confianza: crece con la cantidad de coincidencias (config('despacho.confianza')).
  */
 class ClasificadorPorReglas implements ClasificadorEmergencias
 {
-    public function clasificar(string $descripcion, ?Ascensor $ascensor, bool $personasAtrapadas = false): array
+    public function clasificar(string $descripcion, ?Equipo $equipo, bool $personasAtrapadas = false): array
     {
         $texto = self::normalizar($descripcion);
 
@@ -31,7 +31,7 @@ class ClasificadorPorReglas implements ClasificadorEmergencias
         return [
             'criticidad' => $criticidad,
             'componente' => $componente,
-            'repuesto_id' => $componente === 'OTRO' ? null : self::repuestoMasUsado($componente),
+            'repuesto_id' => $componente === 'OTRO' ? null : self::insumoMasUsado($componente),
             'confianza' => $this->confianza($aciertosCriticidad + $aciertosComponente),
             'origen' => 'REGLAS',
         ];
@@ -84,16 +84,16 @@ class ClasificadorPorReglas implements ClasificadorEmergencias
         return (float) ($aciertos === 0 ? $c['sin_coincidencias'] : min($c['maxima'], $c['base'] + $aciertos * $c['por_coincidencia']));
     }
 
-    /** Repuesto más usado (por cantidad) en órdenes de mantenimiento de emergencias de ese componente. */
-    public static function repuestoMasUsado(string $componente): ?int
+    /** Insumo más usado (por cantidad) en órdenes de mantenimiento de emergencias de ese componente. */
+    public static function insumoMasUsado(string $componente): ?int
     {
         $id = DB::table('orden_mantenimientos as o')
             ->join('emergencias as e', 'e.id', '=', 'o.emergencia_id')
-            ->whereNull('o.deleted_at')->whereNotNull('o.repuesto_id')
+            ->whereNull('o.deleted_at')->whereNotNull('o.insumo_id')
             ->where('e.componente_sugerido', $componente)
-            ->groupBy('o.repuesto_id')
+            ->groupBy('o.insumo_id')
             ->orderByRaw('SUM(CASE WHEN o.cantidad_utilizada > 0 THEN o.cantidad_utilizada ELSE 1 END) DESC')->orderByRaw('COUNT(*) DESC')
-            ->value('o.repuesto_id');
+            ->value('o.insumo_id');
 
         return $id !== null ? (int) $id : null;
     }

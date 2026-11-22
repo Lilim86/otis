@@ -2,11 +2,15 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\Almacen;
 use App\Models\Ascensor;
 use App\Models\Contrato;
 use App\Models\Departamento;
 use App\Models\Edificio;
 use App\Models\Empresa;
+use App\Models\Equipo;
+use App\Models\Insumo;
+use App\Models\MovimientoAlmacen;
 use App\Models\Municipio;
 use App\Models\OrdenMantenimiento;
 use App\Models\Pais;
@@ -23,9 +27,12 @@ class RecursosApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** Módulos obsoletos (Fase 1): solo listado y detalle del histórico. */
+    private const OBSOLETOS = ['ascensores', 'mantenimientos', 'repuestos'];
+
     private const RECURSOS = [
         'usuarios', 'paises', 'departamentos', 'provincias', 'municipios', 'zonas', 'vias-acceso',
-        'clasificadores-tecnicos', 'mantenimientos', 'ascensores', 'emergencias', 'equipos', 'repuestos',
+        'clasificadores-tecnicos', 'emergencias', 'equipos',
         'ordenes-mantenimiento', 'cargos', 'profesiones', 'personal', 'empresas', 'edificios',
         'contratos', 'insumos', 'bancos', 'cuentas-bancarias', 'cobranzas',
     ];
@@ -55,8 +62,29 @@ class RecursosApiTest extends TestCase
             $this->postJson("/api/{$recurso}", [])->assertUnauthorized();
         }
 
+        foreach (self::OBSOLETOS as $recurso) {
+            $this->getJson("/api/{$recurso}")->assertUnauthorized();
+        }
+
         $this->getJson('/api/dashboard/resumen')->assertUnauthorized();
         $this->getJson('/api/reportes/kardex')->assertUnauthorized();
+    }
+
+    public function test_los_modulos_obsoletos_son_solo_de_lectura(): void
+    {
+        $this->ingresar();
+        $ascensor = Ascensor::create(['codigo' => 'ASC-OLD', 'cliente_edificio' => 'Torre', 'zona_id' => $this->zona()->id]);
+        $repuesto = Repuesto::create(['codigo_parte' => 'R-OLD', 'nombre' => 'Cable', 'stock' => 3, 'precio' => 5, 'ubicacion_almacen' => 'A1']);
+
+        foreach (self::OBSOLETOS as $recurso) {
+            $this->getJson("/api/{$recurso}")->assertOk();
+            $this->postJson("/api/{$recurso}", [])->assertStatus(405);
+            $this->getJson("/api/{$recurso}/papelera")->assertNotFound();
+        }
+        $this->getJson("/api/ascensores/{$ascensor->id}")->assertOk()->assertJsonPath('data.codigo', 'ASC-OLD');
+        $this->putJson("/api/ascensores/{$ascensor->id}", [])->assertStatus(405);
+        $this->deleteJson("/api/repuestos/{$repuesto->id}")->assertStatus(405);
+        $this->assertNotSoftDeleted('repuestos', ['id' => $repuesto->id]);
     }
 
     public function test_todos_los_listados_responden(): void
@@ -131,60 +159,89 @@ class RecursosApiTest extends TestCase
         ])->assertUnprocessable()->assertJsonValidationErrors('fecha_fin');
     }
 
-    public function test_emergencia_usa_ascensor_y_nace_reportada(): void
+    private function equipo(): Equipo
     {
-        $this->ingresar();
-        $ascensor = Ascensor::create(['codigo' => 'ASC-001', 'cliente_edificio' => 'Torre', 'zona_id' => $this->zona()->id]);
+        $edificio = Edificio::create(['codigo_edificio' => 'E-1', 'denominacion' => 'Torre', 'tipo_edificacion' => 'OFICINAS', 'zona_id' => $this->zona()->id]);
 
-        $this->postJson('/api/emergencias', [
-            'ascensor_id' => $ascensor->id, 'gravedad' => 'Crítica', 'descripcion_fallo' => 'Atrapamiento',
-        ])->assertCreated()
-            ->assertJsonPath('data.situacion', 'Reportado')
-            ->assertJsonPath('data.ascensor.zona.nombre', 'Sopocachi');
-
-        $this->postJson('/api/emergencias', [
-            'ascensor_id' => $ascensor->id, 'gravedad' => 'Rara', 'descripcion_fallo' => 'x',
-        ])->assertUnprocessable()->assertJsonValidationErrors('gravedad');
+        return Equipo::create(['codigo' => 'ASC-001', 'descripcion' => 'Ascensor de pasajeros', 'edificio_id' => $edificio->id]);
     }
 
-    public function test_finalizar_orden_descuenta_stock(): void
+    /** Almacén de repuestos con saldo inicial de un insumo (cargado en el kárdex). */
+    private function insumoConSaldo(float $cantidad): array
+    {
+        $almacen = Almacen::create(['codigo' => 'ALM-R', 'nombre' => 'Repuestos', 'tipo_almacen' => 'R']);
+        $insumo = Insumo::create(['codigo' => 'R-1', 'descripcion' => 'Cable', 'tipo' => 'REPUESTO']);
+        app(\App\Services\InventarioService::class)->registrar(['almacen_id' => $almacen->id, 'insumo_id' => $insumo->id, 'tipo' => 'INGRESO', 'cantidad' => $cantidad, 'fecha' => '2026-10-01', 'motivo' => 'INICIAL']);
+
+        return [$almacen, $insumo];
+    }
+
+    public function test_emergencia_usa_equipo_y_nace_reportada(): void
     {
         $this->ingresar();
-        $repuesto = Repuesto::create(['codigo_parte' => 'R-1', 'nombre' => 'Cable', 'stock' => 10, 'precio' => 5, 'ubicacion_almacen' => 'A1']);
+        $equipo = $this->equipo();
+
+        $this->postJson('/api/emergencias', [
+            'equipo_id' => $equipo->id, 'gravedad' => 'Crítica', 'descripcion_fallo' => 'Atrapamiento',
+        ])->assertCreated()
+            ->assertJsonPath('data.situacion', 'Reportado')
+            ->assertJsonPath('data.equipo.edificio.zona.nombre', 'Sopocachi');
+
+        $this->postJson('/api/emergencias', [
+            'equipo_id' => $equipo->id, 'gravedad' => 'Rara', 'descripcion_fallo' => 'x',
+        ])->assertUnprocessable()->assertJsonValidationErrors('gravedad');
+        // Ya no se registran emergencias sobre la tabla vieja de ascensores.
+        $this->postJson('/api/emergencias', ['descripcion_fallo' => 'x'])->assertJsonValidationErrors('equipo_id');
+    }
+
+    public function test_finalizar_orden_saca_el_insumo_del_almacen(): void
+    {
+        $this->ingresar();
+        $equipo = $this->equipo();
+        [$almacen, $insumo] = $this->insumoConSaldo(10);
+        // Un repuesto viejo con el mismo código: ya no se toca su stock.
+        $viejo = Repuesto::create(['codigo_parte' => 'R-1', 'nombre' => 'Cable', 'stock' => 10, 'precio' => 5, 'ubicacion_almacen' => 'A1']);
 
         $id = $this->postJson('/api/ordenes-mantenimiento', [
-            'codigo_orden' => 'OT-1', 'equipo_ascensor' => 'ASC-1', 'fecha_programada' => '2026-10-12',
-            'descripcion_trabajo' => 'Cambio de cable', 'repuesto_id' => $repuesto->id, 'cantidad_utilizada' => 4,
-        ])->assertCreated()->assertJsonPath('data.situacion', 'Pendiente')->json('data.id');
+            'codigo_orden' => 'OT-1', 'equipo_id' => $equipo->id, 'fecha_programada' => '2026-10-12',
+            'descripcion_trabajo' => 'Cambio de cable', 'insumo_id' => $insumo->id, 'almacen_id' => $almacen->id, 'cantidad_utilizada' => 4,
+        ])->assertCreated()->assertJsonPath('data.situacion', 'Pendiente')->assertJsonPath('data.equipo_ascensor', 'ASC-001')->json('data.id');
 
+        $this->postJson('/api/ordenes-mantenimiento', ['codigo_orden' => 'OT-X', 'equipo_id' => $equipo->id, 'fecha_programada' => '2026-10-12', 'descripcion_trabajo' => 'x', 'insumo_id' => $insumo->id])
+            ->assertJsonValidationErrors('almacen_id');
         $this->putJson("/api/ordenes-mantenimiento/{$id}", [
-            'codigo_orden' => 'OT-1', 'equipo_ascensor' => 'ASC-1', 'fecha_programada' => '2026-10-12',
+            'codigo_orden' => 'OT-1', 'equipo_id' => $equipo->id, 'fecha_programada' => '2026-10-12',
             'descripcion_trabajo' => 'x', 'situacion' => 'Finalizado',
         ])->assertUnprocessable()->assertJsonValidationErrors('situacion');
 
         $this->postJson("/api/ordenes-mantenimiento/{$id}/finalizar")
             ->assertOk()->assertJsonPath('data.situacion', 'Finalizado');
-        $this->assertSame(6, $repuesto->fresh()->stock);
+        $this->assertEquals(6, $insumo->fresh()->stock_actual);
+        $salida = MovimientoAlmacen::where('tipo', 'SALIDA')->sole();
+        $this->assertSame(['Orden OT-1', 'CONSUMO', $almacen->id], [$salida->referencia, $salida->motivo, $salida->almacen_id]);
+        $this->assertSame(10, $viejo->fresh()->stock);
 
         // Finalizar dos veces no descuenta dos veces.
         $this->postJson("/api/ordenes-mantenimiento/{$id}/finalizar")->assertOk();
-        $this->assertSame(6, $repuesto->fresh()->stock);
+        $this->assertEquals(6, $insumo->fresh()->stock_actual);
+        $this->assertSame(1, MovimientoAlmacen::where('tipo', 'SALIDA')->count());
     }
 
-    public function test_finalizar_con_stock_insuficiente_no_cambia_nada(): void
+    public function test_finalizar_sin_saldo_o_sin_almacen_no_cambia_nada(): void
     {
         $this->ingresar();
-        $repuesto = Repuesto::create(['codigo_parte' => 'R-1', 'nombre' => 'Cable', 'stock' => 1, 'precio' => 5, 'ubicacion_almacen' => 'A1']);
-        $orden = OrdenMantenimiento::create([
-            'codigo_orden' => 'OT-2', 'equipo_ascensor' => 'ASC-1', 'fecha_programada' => '2026-10-12',
-            'situacion' => 'Pendiente', 'descripcion_trabajo' => 'x', 'repuesto_id' => $repuesto->id, 'cantidad_utilizada' => 5,
-        ]);
+        $equipo = $this->equipo();
+        [$almacen, $insumo] = $this->insumoConSaldo(1);
+        $base = ['equipo_id' => $equipo->id, 'equipo_ascensor' => 'ASC-001', 'fecha_programada' => '2026-10-12', 'situacion' => 'Pendiente', 'descripcion_trabajo' => 'x', 'insumo_id' => $insumo->id, 'cantidad_utilizada' => 5];
+        $sinSaldo = OrdenMantenimiento::create(['codigo_orden' => 'OT-2', 'almacen_id' => $almacen->id] + $base);
+        $sinAlmacen = OrdenMantenimiento::create(['codigo_orden' => 'OT-3'] + $base);
 
-        $this->postJson("/api/ordenes-mantenimiento/{$orden->id}/finalizar")
-            ->assertUnprocessable()->assertJsonValidationErrors('cantidad_utilizada');
+        $this->postJson("/api/ordenes-mantenimiento/{$sinSaldo->id}/finalizar")->assertUnprocessable()->assertJsonValidationErrors('cantidad');
+        $this->postJson("/api/ordenes-mantenimiento/{$sinAlmacen->id}/finalizar")->assertUnprocessable()->assertJsonValidationErrors('almacen_id');
 
-        $this->assertSame('Pendiente', $orden->fresh()->situacion);
-        $this->assertSame(1, $repuesto->fresh()->stock);
+        $this->assertSame(['Pendiente', 'Pendiente'], [$sinSaldo->fresh()->situacion, $sinAlmacen->fresh()->situacion]);
+        $this->assertEquals(1, $insumo->fresh()->stock_actual);
+        $this->assertSame(0, MovimientoAlmacen::where('tipo', 'SALIDA')->count());
     }
 
     public function test_dashboard_resumen(): void

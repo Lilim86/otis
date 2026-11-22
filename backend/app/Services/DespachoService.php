@@ -25,12 +25,12 @@ class DespachoService
     /** Guarda en la emergencia lo que sugiere el clasificador. No pisa la criticidad que eligió la persona. */
     public function clasificar(Emergencia $e): Emergencia
     {
-        $s = $this->clasificador->clasificar((string) $e->descripcion_fallo, $e->ascensor, (bool) $e->personas_atrapadas);
+        $s = $this->clasificador->clasificar((string) $e->descripcion_fallo, $e->equipo, (bool) $e->personas_atrapadas);
 
         $e->forceFill([
             'criticidad_sugerida' => $s['criticidad'],
             'componente_sugerido' => $s['componente'],
-            'repuesto_sugerido_id' => $s['repuesto_id'],
+            'insumo_sugerido_id' => $s['repuesto_id'],
             'confianza_sugerencia' => $s['confianza'],
             'origen_sugerencia' => $s['origen'],
         ]);
@@ -51,7 +51,7 @@ class DespachoService
     }
 
     /**
-     * Hasta 3 técnicos para la emergencia, en este orden: (a) misma zona base que el ascensor, (b) disponible,
+     * Hasta 3 técnicos para la emergencia, en este orden: (a) misma zona base que el edificio del equipo, (b) disponible,
      * (c) menos emergencias abiertas a su cargo. El stock del repuesto sugerido se informa en el motivo
      * (es el mismo almacén para todos, así que no cambia el orden).
      *
@@ -59,16 +59,17 @@ class DespachoService
      */
     public function sugerirTecnico(Emergencia $e, int $cuantos = 3): array
     {
-        $e->loadMissing(['ascensor.zona', 'repuestoSugerido']);
-        $zonaAscensor = $e->ascensor?->zona_id;
+        $e->loadMissing(['equipo.edificio.zona', 'insumoSugerido']);
+        $zonaAscensor = $e->equipo?->edificio?->zona_id;
         $abiertas = Emergencia::whereIn('situacion', Emergencia::ABIERTAS)->whereNotNull('tecnico_id')->whereKeyNot($e->id)
             ->groupBy('tecnico_id')->selectRaw('tecnico_id, count(*) as n')->pluck('n', 'tecnico_id');
 
-        $repuesto = $e->repuestoSugerido;
+        $insumo = $e->insumoSugerido;
+        $stock = (float) $insumo?->stock_actual;
         $notaRepuesto = match (true) {
-            ! $repuesto => null,
-            $repuesto->stock > 0 => "repuesto sugerido en almacén ({$repuesto->nombre}: {$repuesto->stock} u.)",
-            default => "sin stock de {$repuesto->nombre}: pedirlo a almacén",
+            ! $insumo => null,
+            $stock > 0 => "repuesto sugerido en almacén ({$insumo->descripcion}: ".(0 + $stock).' u.)',
+            default => "sin stock de {$insumo->descripcion}: pedirlo a almacén",
         };
 
         return $this->tecnicos()
@@ -76,7 +77,7 @@ class DespachoService
                 $mismaZona = $zonaAscensor !== null && $t->zona_base_id === $zonaAscensor;
                 $n = (int) ($abiertas[$t->id] ?? 0);
                 $motivo = collect([
-                    $mismaZona ? "misma zona del ascensor ({$t->zonaBase?->nombre})" : ($t->zonaBase ? "sale desde {$t->zonaBase->nombre}" : 'sin zona base registrada'),
+                    $mismaZona ? "misma zona del equipo ({$t->zonaBase?->nombre})" : ($t->zonaBase ? "sale desde {$t->zonaBase->nombre}" : 'sin zona base registrada'),
                     $t->disponible ? 'disponible' : 'no disponible ahora',
                     $n === 0 ? 'sin emergencias abiertas' : "{$n} emergencia(s) abierta(s)",
                     $notaRepuesto,
@@ -105,9 +106,9 @@ class DespachoService
             $e->forceFill(['tecnico_id' => $tecnico->id, 'fecha_asignacion' => now(), 'situacion' => 'En Proceso'])->save();
         });
 
-        $this->avisar($e->fresh(['ascensor.zona', 'tecnico.usuario']));
+        $this->avisar($e->fresh(['equipo.edificio.zona', 'tecnico.usuario']));
 
-        return $e->fresh(['ascensor.zona', 'tecnico.zonaBase', 'repuestoSugerido']);
+        return $e->fresh(['equipo.edificio.zona', 'tecnico.zonaBase', 'insumoSugerido']);
     }
 
     /** El correo no debe frenar el despacho: si falla, queda en el log. */
@@ -121,10 +122,10 @@ class DespachoService
 
         try {
             Mail::to($correo)->send(new EmergenciaAsignadaMail(
-                "Emergencia {$criticidad}: {$e->ascensor?->cliente_edificio}",
+                "Emergencia {$criticidad}: {$e->equipo?->edificio?->denominacion}",
                 "Se te asignó una emergencia {$criticidad}",
                 array_filter([
-                    "Ascensor {$e->ascensor?->codigo} · {$e->ascensor?->cliente_edificio}".($e->ascensor?->zona ? " (zona {$e->ascensor->zona->nombre})" : ''),
+                    "Equipo {$e->equipo?->codigo} · {$e->equipo?->edificio?->denominacion}".($e->equipo?->edificio?->zona ? " (zona {$e->equipo->edificio->zona->nombre})" : ''),
                     "Falla reportada: {$e->descripcion_fallo}",
                     $e->personas_atrapadas ? 'HAY PERSONAS ATRAPADAS: ve de inmediato.' : null,
                     $e->componente_sugerido ? 'Componente probable: '.config("sofia.componentes.{$e->componente_sugerido}") : null,
@@ -141,7 +142,7 @@ class DespachoService
         $pesos = collect(config('sofia.criticidades'))->map(fn ($c) => $c['peso']);
         $caso = 'CASE '.$pesos->map(fn ($p, $c) => "WHEN criticidad = '{$c}' THEN {$p}")->implode(' ').' ELSE 0 END';
 
-        return Emergencia::with(['ascensor.zona', 'tecnico.zonaBase', 'repuestoSugerido'])
+        return Emergencia::with(['equipo.edificio.zona', 'tecnico.zonaBase', 'insumoSugerido'])
             ->whereIn('situacion', Emergencia::ABIERTAS)
             ->orderByRaw("{$caso} DESC")->orderBy('created_at')->orderBy('id')
             ->get();

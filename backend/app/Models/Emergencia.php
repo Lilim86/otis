@@ -3,7 +3,7 @@
 namespace App\Models;
 
 /**
- * Falla reportada en un ascensor. Tiene su criticidad (la que confirma la oficina) y la sugerida por el
+ * Falla reportada en un equipo (ascensor). Tiene su criticidad (la que confirma la oficina) y la sugerida por el
  * clasificador, con el componente y el repuesto probables; el técnico asignado y los tiempos de atención.
  */
 class Emergencia extends Auditable
@@ -13,7 +13,8 @@ class Emergencia extends Auditable
     public const ABIERTAS = ['Reportado', 'En Proceso'];
 
     protected $fillable = [
-        'ascensor_id',
+        'equipo_id',
+        'ascensor_id', // histórico: los ascensores pasaron a equipos
         'gravedad',
         'descripcion_fallo',
         'situacion',
@@ -44,6 +45,18 @@ class Emergencia extends Auditable
         return (int) config("sofia.criticidades.{$criticidad}.peso", 0);
     }
 
+    public function equipo()
+    {
+        return $this->belongsTo(Equipo::class, 'equipo_id');
+    }
+
+    /** Visita correctiva creada para atenderla. */
+    public function visita()
+    {
+        return $this->belongsTo(VisitaMantenimiento::class, 'visita_id');
+    }
+
+    /** Histórico (módulo obsoleto): ascensor de antes de unificar el modelo técnico. */
     public function ascensor()
     {
         return $this->belongsTo(Ascensor::class, 'ascensor_id');
@@ -54,6 +67,13 @@ class Emergencia extends Auditable
         return $this->belongsTo(Personal::class, 'tecnico_id');
     }
 
+    /** Repuesto (insumo del almacén) que probablemente haga falta. */
+    public function insumoSugerido()
+    {
+        return $this->belongsTo(Insumo::class, 'insumo_sugerido_id');
+    }
+
+    /** Histórico (módulo obsoleto): sugerencia hecha sobre la tabla de repuestos. */
     public function repuestoSugerido()
     {
         return $this->belongsTo(Repuesto::class, 'repuesto_sugerido_id');

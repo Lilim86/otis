@@ -71,7 +71,7 @@ async function asignar(c) {
   modal.value.eligiendo = c.id
   try {
     await emergencias.asignar(modal.value.emergencia.id, c.id)
-    aviso.value = { tipo: 'ok', texto: `${c.nombre} quedó a cargo de la emergencia en ${modal.value.emergencia.ascensor?.edificio}. Se le avisó por correo si tiene uno registrado.` }
+    aviso.value = { tipo: 'ok', texto: `${c.nombre} quedó a cargo de la emergencia en ${modal.value.emergencia.equipo?.edificio}. Se le avisó por correo si tiene uno registrado.` }
     modal.value = null
     await cargar()
   } catch (err) {
@@ -107,8 +107,8 @@ async function asignar(c) {
             <div class="flex flex-wrap items-center gap-2">
               <span class="rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide" :class="COLOR[e.criticidad] ?? 'bg-slate-200 text-slate-700'">{{ CRITICIDAD[e.criticidad]?.texto ?? e.gravedad }}</span>
               <span v-if="e.personas_atrapadas" class="animate-pulse rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-bold text-rose-700">Personas atrapadas</span>
-              <span class="text-sm font-semibold text-marca-900">{{ e.ascensor?.edificio }}</span>
-              <span class="text-xs text-slate-500">{{ e.ascensor?.codigo }}<template v-if="e.zona"> · zona {{ e.zona }}</template></span>
+              <span class="text-sm font-semibold text-marca-900">{{ e.equipo?.edificio }}</span>
+              <span class="text-xs text-slate-500">{{ e.equipo?.codigo }}<template v-if="e.zona"> · zona {{ e.zona }}</template></span>
             </div>
             <p class="mt-1 text-sm text-slate-700">{{ e.descripcion }}</p>
             <p class="mt-1 text-xs text-slate-500">
@@ -140,7 +140,7 @@ async function asignar(c) {
         <div class="flex items-start justify-between gap-3">
           <div>
             <h2 class="text-lg font-bold text-marca-900">Asignar técnico</h2>
-            <p class="text-sm text-slate-500">{{ modal.emergencia.ascensor?.edificio }} · {{ CRITICIDAD[modal.emergencia.criticidad]?.texto }}<template v-if="modal.emergencia.zona"> · zona {{ modal.emergencia.zona }}</template></p>
+            <p class="text-sm text-slate-500">{{ modal.emergencia.equipo?.edificio }} · {{ CRITICIDAD[modal.emergencia.criticidad]?.texto }}<template v-if="modal.emergencia.zona"> · zona {{ modal.emergencia.zona }}</template></p>
           </div>
           <button class="text-2xl leading-none text-slate-400 hover:text-slate-600" aria-label="Cerrar" @click="modal = null">×</button>
         </div>

@@ -13,6 +13,12 @@ use Spatie\Permission\PermissionRegistrar;
 
 class PermisosSeeder extends Seeder
 {
+    /**
+     * Módulos obsoletos (Fase 1): ascensores -> equipos, repuestos -> insumos, mantenimientos -> visitas.
+     * Solo el Administrador conserva la consulta del histórico; ningún otro rol los recibe.
+     */
+    public const OBSOLETOS = ['ascensores', 'mantenimientos', 'repuestos'];
+
     /** Crea un permiso por cada operación de cada módulo (leídos de las rutas) y el rol Administrador con todos. */
     public function run(): void
     {
@@ -28,6 +34,10 @@ class PermisosSeeder extends Seeder
             Permission::firstOrCreate(['name' => $nombre, 'guard_name' => 'web']);
         }
 
+        // Módulos obsoletos: sus rutas de escritura ya no existen, así que se borran esos permisos (queda solo .ver).
+        Permission::where(fn ($q) => collect(self::OBSOLETOS)->each(fn ($m) => $q->orWhere('name', 'like', "{$m}.%")))
+            ->where('name', 'not like', '%.ver')->delete();
+
         $admin = Role::firstOrCreate(['name' => 'Administrador', 'guard_name' => 'web']);
         $admin->syncPermissions(Permission::all());
 
@@ -42,14 +52,15 @@ class PermisosSeeder extends Seeder
         $areas = [
             'Planificación' => ['paises', 'departamentos', 'provincias', 'municipios', 'zonas', 'vias-acceso'],
             'Comercial' => ['empresas', 'edificios', 'contratos', 'cuotas-contrato', 'cobranzas', 'personas', 'pedidos-catalogo'],
-            'Técnico' => ['ingenieria', 'visitas-mantenimiento', 'clasificadores-tecnicos', 'ascensores', 'equipos', 'mantenimientos', 'ordenes-mantenimiento', 'emergencias', 'repuestos', 'contratos-tecnicos'],
+            'Técnico' => ['ingenieria', 'visitas-mantenimiento', 'clasificadores-tecnicos', 'equipos', 'ordenes-mantenimiento', 'emergencias', 'contratos-tecnicos'],
             'Almacenes' => ['almacenes', 'insumos', 'grupos-bienes', 'movimientos-almacen', 'compras', 'facturas-proveedor'],
             'Financiero' => ['bancos', 'cuentas-bancarias', 'comprobantes', 'pagos-clientes', 'ingresos-tesoreria', 'traspasos-cuentas', 'ordenes-cancelacion', 'fondos-rendir', 'rendiciones-fondo', 'cobranzas'],
             'Recursos Humanos' => ['cargos', 'profesiones', 'personal', 'planillas', 'asistencias', 'ausencias', 'contratos-tecnicos'],
         ];
 
         $consulta = Permission::where('name', 'like', '%.ver')->where('name', 'not like', 'seguridad.%')
-            ->where('name', 'not like', 'usuarios.%')->where('name', 'not like', 'citas.%')->pluck('name');
+            ->where('name', 'not like', 'usuarios.%')->where('name', 'not like', 'citas.%')
+            ->where(fn ($q) => collect(self::OBSOLETOS)->each(fn ($m) => $q->where('name', 'not like', "{$m}.%")))->pluck('name');
 
         foreach ($areas as $nombre => $modulos) {
             $propios = Permission::where(fn ($q) => collect($modulos)->each(fn ($m) => $q->orWhere('name', 'like', "{$m}.%")))->pluck('name');
@@ -62,7 +73,7 @@ class PermisosSeeder extends Seeder
             'Cobrador' => [
                 'cobranzas.ver', 'cobranzas.crear', 'cobranzas.editar',
                 'contratos.ver', 'cuotas-contrato.ver', 'edificios.ver', 'empresas.ver', 'personas.ver',
-                'mantenimientos.ver', 'ordenes-mantenimiento.ver', 'cuentas-bancarias.ver', 'bancos.ver', 'visitas-mantenimiento.ver',
+                'ordenes-mantenimiento.ver', 'cuentas-bancarias.ver', 'bancos.ver', 'visitas-mantenimiento.ver',
             ],
             // Agenda del gerente general, registro de visitas, consultas y llamadas de emergencia.
             'Secretaría' => [
@@ -72,7 +83,7 @@ class PermisosSeeder extends Seeder
                 'empresas.ver', 'edificios.ver', 'contratos.ver', 'personal.ver',
                 // Recibe la llamada, confirma o corrige la criticidad y despacha al técnico desde la bandeja.
                 'emergencias.ver', 'emergencias.crear', 'emergencias.editar', 'emergencias.asignar',
-                'ascensores.ver', 'repuestos.ver', 'ordenes-mantenimiento.ver', 'mantenimientos.ver',
+                'equipos.ver', 'insumos.ver', 'ordenes-mantenimiento.ver',
                 // Coordina con el técnico: ve el cronograma de visitas.
                 'visitas-mantenimiento.ver',
             ],

@@ -85,7 +85,14 @@ $modulo = function (string $uri, string $controlador, bool $aprobacion = false):
     });
 };
 
-Route::middleware('auth:sanctum')->group(function () use ($modulo) {
+// Módulo obsoleto: solo listado y detalle, para consultar el histórico.
+$soloLectura = function (string $uri, string $controlador): void {
+    Route::middleware('permiso')->group(function () use ($uri, $controlador) {
+        Route::apiResource($uri, $controlador)->only(['index', 'show'])->names("api.{$uri}");
+    });
+};
+
+Route::middleware('auth:sanctum')->group(function () use ($modulo, $soloLectura) {
     Route::delete('auth/token', [TokenController::class, 'destroy']);
 
     Route::get('/user', fn (Request $request) => $request->user()->toArray() + [
@@ -203,8 +210,10 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo) {
 
     // Técnico
     $modulo('clasificadores-tecnicos', ClasificadorTecnicoController::class);
-    $modulo('mantenimientos', MantenimientoController::class);
-    $modulo('ascensores', AscensorController::class);
+    // OBSOLETOS (Fase 1): ascensores -> equipos, repuestos -> insumos, mantenimientos -> visitas de mantenimiento.
+    // Solo se consulta el histórico: no se crea, edita ni borra nada.
+    $soloLectura('mantenimientos', MantenimientoController::class);
+    $soloLectura('ascensores', AscensorController::class);
     // Despacho de emergencias (antes del CRUD para que "bandeja" no se tome como un {id}).
     Route::middleware('permiso')->group(function () {
         Route::get('emergencias/bandeja', [EmergenciaController::class, 'bandeja']);
@@ -215,7 +224,7 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo) {
     Route::post('equipos/calcular-precios', [EquipoController::class, 'calcularPrecios']);
     $modulo('equipos', EquipoController::class, true);
     $modulo('grupos-bienes', GrupoBienController::class);
-    $modulo('repuestos', RepuestoController::class);
+    $soloLectura('repuestos', RepuestoController::class);
     Route::post('ordenes-mantenimiento/{id}/finalizar', [OrdenMantenimientoController::class, 'finalizar']);
     $modulo('ordenes-mantenimiento', OrdenMantenimientoController::class);
 

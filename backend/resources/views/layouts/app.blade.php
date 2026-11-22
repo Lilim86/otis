@@ -196,7 +196,7 @@
                     </div>
                 </div>
 @endcan
-@can('modulo', ['clasificadores-tecnicos', 'mantenimientos', 'ordenes-mantenimiento', 'emergencias', 'repuestos', 'equipos'])
+@can('modulo', ['clasificadores-tecnicos', 'ordenes-mantenimiento', 'emergencias', 'equipos'])
                 <!-- Módulo Técnico Desplegable -->
                 <div x-data="{ open: true }" class="mb-2">
                     <button @click="open = !open" class="w-full flex items-center justify-between px-4 py-3 hover:bg-white/10 transition-colors rounded-lg">
@@ -212,15 +212,13 @@
                         @can('modulo', ['clasificadores-tecnicos'])
                         <a href="{{ route('tecnico.clasificadores') }}" class="block py-1 text-sm text-marca-100 hover:text-oro-300 transition">Clasificadores Técnicos</a>
                         @endcan
-                        @can('modulo', ['mantenimientos', 'ordenes-mantenimiento'])
+                        @can('modulo', ['ordenes-mantenimiento'])
                         <a href="{{ route('tecnico.mantenimiento') }}" class="block py-1 text-sm text-marca-100 hover:text-oro-300 transition">Órdenes de Mantenimiento</a>
                         @endcan
                         @can('modulo', ['emergencias'])
                         <a href="{{ route('tecnico.emergencias') }}" class="block py-1 text-sm text-marca-100 hover:text-oro-300 transition">Emergencias y Reparaciones</a>
                         @endcan
-                        @can('modulo', ['repuestos'])
-                        <a href="{{ route('tecnico.repuestos') }}" class="block py-1 text-sm text-white font-bold hover:text-oro-300 transition">Gestión de Repuestos</a>
-                        @endcan
+                        {{-- Repuestos: módulo obsoleto (Fase 1), ahora son insumos del almacén. --}}
                         @can('modulo', ['equipos'])
                         <a href="{{ route('tecnico.equipos') }}" class="block py-1 text-sm text-marca-100 hover:text-oro-300 transition">Catálogo de Equipos / Ascensores</a>
                         @endcan

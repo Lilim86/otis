@@ -21,7 +21,7 @@ export function textoSugerencia(e) {
   return [
     `Sugerido: ${(CRITICIDAD[e.criticidad_sugerida]?.texto ?? e.criticidad_sugerida).toUpperCase()}`,
     `Componente: ${COMPONENTE[e.componente_sugerido] ?? '—'}`,
-    `Repuesto: ${e.repuesto_sugerido?.nombre ?? 'sin historial'}`,
+    `Repuesto: ${e.insumo_sugerido?.descripcion ?? 'sin historial'}`,
     `Confianza ${Math.round(Number(e.confianza_sugerencia ?? 0))} % (${e.origen_sugerencia === 'MODELO' ? 'modelo' : 'reglas'})`,
   ].join(' · ')
 }
@@ -35,7 +35,7 @@ export const tecnico = [
     busqueda: 'Buscar en la descripción de la falla',
     columnas: [
       { clave: 'created_at', etiqueta: 'Reportada', valor: (f) => (f.created_at ? new Date(f.created_at).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' }) : '—') },
-      { clave: 'ascensor', etiqueta: 'Ascensor', valor: (f) => (f.ascensor ? `${f.ascensor.codigo} · ${f.ascensor.cliente_edificio}` : '—') },
+      { clave: 'equipo', etiqueta: 'Equipo', valor: (f) => (f.equipo ? `${f.equipo.codigo} · ${f.equipo.edificio?.denominacion ?? 'sin edificio'}` : '—') },
       { clave: 'criticidad', etiqueta: 'Criticidad', valor: (f) => `${CRITICIDAD[f.criticidad]?.texto ?? f.gravedad ?? '—'}${f.personas_atrapadas ? ' · ¡atrapados!' : ''}` },
       { clave: 'componente_sugerido', etiqueta: 'Componente probable', valor: (f) => COMPONENTE[f.componente_sugerido] ?? '—' },
       { clave: 'descripcion_fallo', etiqueta: 'Falla' },
@@ -56,7 +56,7 @@ export const tecnico = [
       {
         titulo: 'Emergencia',
         campos: [
-          { clave: 'ascensor_id', etiqueta: 'Ascensor', tipo: 'select', requerido: true, remoto: { servicio: 'ascensores', texto: (a) => `${a.codigo} · ${a.cliente_edificio}` } },
+          { clave: 'equipo_id', etiqueta: 'Equipo (ascensor)', tipo: 'select', requerido: true, remoto: { servicio: 'equiposSofia', texto: (e) => `${e.codigo} · ${e.edificio?.denominacion ?? 'sin edificio'}` } },
           { clave: 'personas_atrapadas', etiqueta: 'Personas atrapadas', tipo: 'casilla', alerta: true, ayuda: 'si hay gente adentro, siempre es crítica' },
           { clave: 'descripcion_fallo', etiqueta: 'Qué pasa (como lo cuenta el cliente)', tipo: 'textarea', requerido: true },
           {

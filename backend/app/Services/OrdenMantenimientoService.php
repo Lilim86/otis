@@ -2,16 +2,19 @@
 
 namespace App\Services;
 
+use App\Models\Insumo;
 use App\Models\OrdenMantenimiento;
-use App\Models\Repuesto;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class OrdenMantenimientoService
 {
+    public function __construct(private InventarioService $inventario) {}
+
     /**
-     * Finaliza la orden y descuenta del inventario el repuesto utilizado.
-     * Si no alcanza el stock, no se finaliza nada.
+     * Finaliza la orden y saca del almacén el insumo utilizado (SALIDA en el kárdex, motivo CONSUMO).
+     * Todo en una transacción: si el almacén no tiene saldo suficiente, la orden no se finaliza.
+     * Ya no se toca repuestos.stock (módulo obsoleto).
      */
     public function finalizar(OrdenMantenimiento $orden): OrdenMantenimiento
     {
@@ -20,16 +23,22 @@ class OrdenMantenimientoService
         }
 
         return DB::transaction(function () use ($orden) {
-            if ($orden->repuesto_id && $orden->cantidad_utilizada > 0) {
-                $repuesto = Repuesto::lockForUpdate()->find($orden->repuesto_id);
-
-                if (! $repuesto || $repuesto->stock < $orden->cantidad_utilizada) {
-                    throw ValidationException::withMessages([
-                        'cantidad_utilizada' => 'Stock insuficiente del repuesto para finalizar la orden.',
-                    ]);
+            if ($orden->insumo_id && $orden->cantidad_utilizada > 0) {
+                if (! $orden->almacen_id) {
+                    throw ValidationException::withMessages(['almacen_id' => 'Indica de qué almacén sale el insumo para finalizar la orden.']);
                 }
 
-                $repuesto->decrement('stock', $orden->cantidad_utilizada);
+                $this->inventario->registrar([
+                    'almacen_id' => $orden->almacen_id,
+                    'insumo_id' => $orden->insumo_id,
+                    'tipo' => 'SALIDA',
+                    'cantidad' => $orden->cantidad_utilizada,
+                    'fecha' => today()->toDateString(),
+                    'motivo' => 'CONSUMO',
+                    'referencia' => "Orden {$orden->codigo_orden}",
+                    'visita_id' => $orden->visita_id,
+                    'costo_unitario_bs' => Insumo::find($orden->insumo_id)?->precio_compra_bs ?? 0,
+                ]);
             }
 
             $orden->update(['situacion' => 'Finalizado']);

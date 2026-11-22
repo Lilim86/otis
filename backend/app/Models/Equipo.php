@@ -56,6 +56,16 @@ class Equipo extends Auditable
         return $this->belongsTo(GrupoBien::class, 'subgrupo2_id');
     }
 
+    public function emergencias()
+    {
+        return $this->hasMany(Emergencia::class, 'equipo_id');
+    }
+
+    public function ordenes()
+    {
+        return $this->hasMany(OrdenMantenimiento::class, 'equipo_id');
+    }
+
     public function insumosBasicos()
     {
         return $this->belongsToMany(Insumo::class, 'equipo_insumos')->withPivot('cantidad')->withTimestamps();
