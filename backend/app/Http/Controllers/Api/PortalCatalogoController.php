@@ -44,6 +44,13 @@ class PortalCatalogoController extends Controller
             'observaciones' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        // Una empresa o un edificio anulado no admite pedidos nuevos.
+        $servicio = app(\App\Services\ContratoService::class);
+        if ($motivo = $servicio->bloqueoEmpresa(\App\Models\Empresa::find($request->user()->empresa_id))
+            ?? (! empty($datos['edificio_id']) ? $servicio->bloqueoEdificio(Edificio::find($datos['edificio_id'])) : null)) {
+            return response()->json(['message' => $motivo, 'errors' => ['edificio_id' => [$motivo]]], 422);
+        }
+
         $pedido = $this->pedidos->registrar($request->user(), ProductoCatalogo::findOrFail($datos['producto_id']), $datos);
 
         return response()->json([
@@ -56,9 +63,10 @@ class PortalCatalogoController extends Controller
     private function edificios(Request $request): Collection
     {
         $empresaId = $request->user()->empresa_id;
-        $conContrato = Contrato::where('empresa_id', $empresaId)->where('estado_registro', '!=', 'ANL')->pluck('edificio_id');
+        $conContrato = Contrato::where('empresa_id', $empresaId)->aprobados()->pluck('edificio_id');
 
-        return Edificio::where(fn ($q) => $q->where('empresa_id', $empresaId)->orWhereIn('id', $conContrato))->orderBy('denominacion')->get();
+        return Edificio::where(fn ($q) => $q->where('empresa_id', $empresaId)->orWhereIn('id', $conContrato))
+            ->where('estado_registro', '!=', 'ANL')->orderBy('denominacion')->get();
     }
 
     /** @return array<string, mixed> */

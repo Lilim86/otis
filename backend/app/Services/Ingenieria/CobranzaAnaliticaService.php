@@ -26,7 +26,7 @@ class CobranzaAnaliticaService
     private function cuotas(): Collection
     {
         return CuotaContrato::with(['contrato:id,empresa_id,codigo_contrato,estado_registro', 'contrato.empresa:id,denominacion', 'cobranzas' => fn ($q) => $q->where('estado_registro', '!=', 'ANL')->orderBy('fecha_cobro')])
-            ->whereHas('contrato', fn ($q) => $q->where('estado_registro', '!=', 'ANL'))->get();
+            ->whereHas('contrato', fn ($q) => $q->where('estado_registro', 'APR'))->get();
     }
 
     /** Saldo de la cuota y día en que quedó cubierta, mirando solo los cobros hasta $corte. */

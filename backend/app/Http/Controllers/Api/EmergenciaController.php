@@ -38,8 +38,13 @@ class EmergenciaController extends CrudController
             // Los ascensores pasaron a equipos (módulo único).
             'equipo_id' => ['required', $this->existe('equipos'), function ($a, $v, $fallar) use ($registro) {
                 // Solo equipos activos (una emergencia vieja puede conservar el suyo).
-                if ((int) $v !== (int) $registro?->equipo_id && ! Equipo::whereKey($v)->where('estado', true)->where('estado_registro', '!=', 'ANL')->exists()) {
-                    $fallar('El equipo está dado de baja o anulado: elige un equipo activo.');
+                if ((int) $v !== (int) $registro?->equipo_id) {
+                    $equipo = Equipo::with('edificio')->find($v);
+                    if (! $equipo?->estado || $equipo->estado_registro === 'ANL') {
+                        $fallar('El equipo está dado de baja o anulado: elige un equipo activo.');
+                    } elseif ($motivo = app(\App\Services\ContratoService::class)->bloqueoEdificio($equipo->edificio)) {
+                        $fallar($motivo);
+                    }
                 }
             }],
             // La gravedad heredada se deduce de la criticidad; se sigue aceptando por compatibilidad.

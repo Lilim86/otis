@@ -34,7 +34,12 @@ class CobranzaController extends CrudController
         $contrato = request()->input('contrato_id', $registro?->contrato_id);
 
         return [
-            'contrato_id' => ['required', $this->existe('contratos')],
+            'contrato_id' => ['required', $this->existe('contratos'), function ($a, $v, $fallar) use ($registro) {
+                // Solo se cobra a contratos aprobados, con edificio y cliente no anulados.
+                if ((int) $v !== (int) $registro?->contrato_id && ($motivo = app(\App\Services\ContratoService::class)->bloqueo(\App\Models\Contrato::with(['edificio', 'empresa'])->find($v)))) {
+                    $fallar($motivo);
+                }
+            }],
             // La cuota debe ser del mismo contrato de la cobranza.
             'cuota_id' => ['nullable', Rule::exists('cuotas_contrato', 'id')->whereNull('deleted_at')->where('contrato_id', $contrato)],
             'concepto' => ['required', 'string', 'max:255'],

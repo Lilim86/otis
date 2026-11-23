@@ -51,7 +51,7 @@ class ComprobantesYExtrasApiTest extends TestCase
 
         $this->empresa = Empresa::create(['denominacion' => 'EMPRESA A', 'nit' => '123', 'tipo_empresa' => 'CLIENTE', 'correo_contacto' => 'contacto@empresa-a.com']);
         $edificio = Edificio::create(['codigo_edificio' => 'E-A', 'denominacion' => 'EDIFICIO A', 'tipo_edificacion' => 'X', 'empresa_id' => $this->empresa->id]);
-        $this->contrato = Contrato::create(['codigo_contrato' => 'C-A', 'empresa_id' => $this->empresa->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => today()->subDays(10)->toDateString(), 'fecha_fin' => today()->addYear()->toDateString(), 'monto_total' => 6000]);
+        $this->contrato = $this->contratoAprobado(['codigo_contrato' => 'C-A', 'empresa_id' => $this->empresa->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => today()->subDays(10)->toDateString(), 'fecha_fin' => today()->addYear()->toDateString(), 'monto_total' => 6000]);
         $this->cuota = CuotaContrato::create(['contrato_id' => $this->contrato->id, 'nro_cuota' => 1, 'fecha_cuota' => today()->addDays(2)->toDateString(), 'monto_bs' => 3000]);
 
         $this->cliente = User::factory()->create(['empresa_id' => $this->empresa->id]);

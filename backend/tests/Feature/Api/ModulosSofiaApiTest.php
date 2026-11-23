@@ -258,7 +258,7 @@ class ModulosSofiaApiTest extends TestCase
 
     private function contrato(string $codigoEdificio = '10101-0'): Contrato
     {
-        return Contrato::create([
+        return $this->contratoAprobado([
             'empresa_id' => Empresa::create(['denominacion' => 'ACME', 'nit' => '1', 'tipo_empresa' => 'CLIENTE'])->id,
             'edificio_id' => Edificio::create(['codigo_edificio' => $codigoEdificio, 'denominacion' => 'Casa', 'tipo_edificacion' => 'Edificio'])->id,
             'fecha_inicio' => '2026-01-01', 'fecha_fin' => '2026-12-31', 'monto_total' => 1000,

@@ -143,7 +143,7 @@ class RecursosApiTest extends TestCase
     public function test_cobranza_nueva_nace_pendiente(): void
     {
         $this->ingresar();
-        $contrato = Contrato::create([
+        $contrato = $this->contratoAprobado([
             'empresa_id' => Empresa::create(['denominacion' => 'ACME', 'nit' => '1', 'tipo_empresa' => 'CLIENTE'])->id,
             'edificio_id' => Edificio::create(['codigo_edificio' => '10101-0', 'denominacion' => 'Casa', 'tipo_edificacion' => 'Edificio'])->id,
             'fecha_inicio' => '2026-01-01', 'fecha_fin' => '2026-12-31', 'monto_total' => 1000,

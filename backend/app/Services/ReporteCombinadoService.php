@@ -206,7 +206,7 @@ class ReporteCombinadoService
     private function reporteContratos(): array
     {
         $filas = Contrato::with(['empresa', 'edificio', 'regional', 'cobranzas' => fn ($q) => $q->where('estado_registro', '!=', 'ANL')])
-            ->where('estado_registro', '!=', 'ANL')->orderByDesc('fecha_inicio')->get()->map(function ($c) {
+            ->where('estado_registro', 'APR')->orderByDesc('fecha_inicio')->get()->map(function ($c) {
                 $cobrado = round((float) $c->cobranzas->sum('cobrado_bs'), 2);
 
                 return [
@@ -492,7 +492,7 @@ class ReporteCombinadoService
     private function reporteCuotasPendientes(): array
     {
         $filas = CuotaContrato::with(['contrato.empresa', 'contrato.edificio'])->where('estado_cuota', '!=', 'COBRADA')
-            ->whereHas('contrato', fn ($q) => $q->where('estado_registro', '!=', 'ANL'))->orderBy('fecha_cuota')->get()->map(fn ($q) => [
+            ->whereHas('contrato', fn ($q) => $q->where('estado_registro', 'APR'))->orderBy('fecha_cuota')->get()->map(fn ($q) => [
                 'cliente' => $q->contrato->empresa?->denominacion, 'edificio' => $q->contrato->edificio?->denominacion,
             ] + $this->ubic($q->contrato->edificio) + [
                 'contrato' => $q->contrato->codigo_contrato ?? "#{$q->contrato_id}", 'nro_cuota' => $q->nro_cuota, 'fecha_cuota' => $this->fecha($q->fecha_cuota),

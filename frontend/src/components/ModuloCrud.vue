@@ -54,8 +54,22 @@ watch(() => consulta.q, () => {
 })
 watch([() => consulta.estado, () => consulta.estado_registro, () => consulta.filtros, vista], () => cargar(1), { deep: true })
 
+// Filtros: de un catálogo, de opciones fijas o de una lista remota ({ remoto: { servicio, texto, valor, params } }).
+const listasFiltro = reactive({})
+function opcionesFiltro(f) {
+  if (f.opciones) return f.opciones
+  if (f.remoto) {
+    const { valor = 'id', texto } = f.remoto
+    return (listasFiltro[f.clave] ?? []).map((o) => ({ valor: o[valor], texto: typeof texto === 'function' ? texto(o) : o[texto] }))
+  }
+  return (catalogos.datos[f.catalogo] ?? []).map((o) => ({ valor: o.codigo, texto: o.etiqueta }))
+}
+
 onMounted(async () => {
   await catalogos.cargar().catch(() => {})
+  for (const f of (props.modulo.filtros ?? []).filter((x) => x.remoto)) {
+    servicios[f.remoto.servicio].todos(f.remoto.params ?? {}).then((l) => (listasFiltro[f.clave] = l)).catch(() => {})
+  }
   cargar()
 })
 
@@ -141,6 +155,7 @@ function vaciarFormulario(fila = null) {
   for (const c of campos.value) {
     let valor = fila ? (c.valorInicial?.(fila) ?? fila[c.clave] ?? '') : (c.defecto ?? '')
     if (c.tipo === 'casilla') valor = Boolean(fila ? fila[c.clave] : c.defecto)
+    if (c.multiple) valor = Array.isArray(valor) ? valor.map(String) : []
     if (c.arreglo && Array.isArray(valor)) valor = valor[0] ?? '' // un solo valor que la API recibe como lista
     // datetime-local necesita AAAA-MM-DDTHH:mm
     form[c.clave] = c.tipo === 'fechahora' && valor ? String(valor).replace(' ', 'T').slice(0, 16) : valor
@@ -172,7 +187,7 @@ async function alCambiar(campo) {
     campo.alElegir(form, (opciones[campo.clave] ?? []).find((o) => String(o[clave]) === String(form[campo.clave])))
   }
   for (const hijo of campos.value.filter((c) => c.remoto?.depende === campo.clave)) {
-    form[hijo.clave] = ''
+    form[hijo.clave] = hijo.multiple ? [] : ''
     await cargarOpciones(hijo)
     const disponibles = opcionesDe(hijo)
     if (hijo.remoto.autoUnico && disponibles.length === 1) form[hijo.clave] = disponibles[0].valor
@@ -218,7 +233,7 @@ async function guardar() {
   errores.value = {}
   try {
     const datos = Object.fromEntries(
-      campos.value.filter((c) => visibleEn(c) && !c.soloFormulario).map((c) => [c.clave, c.arreglo ? (form[c.clave] === '' ? [] : [form[c.clave]]) : form[c.clave] === '' ? null : form[c.clave]]),
+      campos.value.filter((c) => visibleEn(c) && !c.soloFormulario).map((c) => [c.clave, c.multiple ? [...(form[c.clave] || [])] : c.arreglo ? (form[c.clave] === '' ? [] : [form[c.clave]]) : form[c.clave] === '' ? null : form[c.clave]]),
     )
     const registro = editando.value ? await servicio.actualizar(editando.value, datos) : await servicio.crear(datos)
     // El módulo puede mostrar una tarjeta con lo que calculó el servidor (p. ej. la sugerencia del despacho).
@@ -286,7 +301,7 @@ const tipoInput = (campo) => ({ email: 'email', fecha: 'date', fechahora: 'datet
         {{ f.etiqueta }}
         <select v-model="consulta.filtros[f.clave]" class="mt-1 block rounded border border-slate-300 px-2 py-2 text-sm text-slate-800">
           <option value="">Todos</option>
-          <option v-for="o in catalogos.datos[f.catalogo] ?? []" :key="o.codigo" :value="o.codigo">{{ o.etiqueta }}</option>
+          <option v-for="o in opcionesFiltro(f)" :key="o.valor" :value="o.valor">{{ o.texto }}</option>
         </select>
       </label>
 
@@ -387,6 +402,15 @@ const tipoInput = (campo) => ({ email: 'email', fecha: 'date', fechahora: 'datet
               <span v-else class="text-slate-600">{{ campo.etiqueta }}<span v-if="campo.requerido" class="text-red-600"> *</span></span>
 
               <template v-if="campo.tipo === 'casilla'" />
+              <select
+                v-else-if="campo.tipo === 'select' && campo.multiple"
+                v-model="form[campo.clave]"
+                multiple
+                :disabled="campo.remoto?.depende && !form[campo.remoto.depende]"
+                class="mt-1 h-32 w-full rounded border border-slate-300 px-3 py-2 focus:border-oro-500 focus:outline-none disabled:bg-slate-100"
+              >
+                <option v-for="o in opcionesDe(campo)" :key="o.valor" :value="String(o.valor)">{{ o.texto }}</option>
+              </select>
               <select
                 v-else-if="campo.tipo === 'select'"
                 v-model="form[campo.clave]"

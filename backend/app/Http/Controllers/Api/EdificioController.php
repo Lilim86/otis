@@ -51,4 +51,19 @@ class EdificioController extends CrudController
             'altura_msnm' => ['nullable', 'numeric', 'between:-500,9000'],
         ] + $this->reglasUbicacion();
     }
+
+    /** Para aprobar un edificio hacen falta su contacto técnico y su contacto de cobranza. */
+    public function aprobar(string $id)
+    {
+        $edificio = $this->buscarRegistro($id);
+        $faltan = array_filter([
+            'contacto_tecnico_id' => $edificio->contacto_tecnico_id ? null : 'Registra el contacto técnico del edificio antes de aprobarlo.',
+            'contacto_cobranzas_id' => $edificio->contacto_cobranzas_id ? null : 'Registra el contacto de cobranza del edificio antes de aprobarlo.',
+        ]);
+        if ($faltan) {
+            throw \Illuminate\Validation\ValidationException::withMessages($faltan);
+        }
+
+        return parent::aprobar($id);
+    }
 }

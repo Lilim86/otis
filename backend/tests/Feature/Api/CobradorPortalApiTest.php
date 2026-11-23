@@ -71,7 +71,7 @@ class CobradorPortalApiTest extends TestCase
     {
         $empresa = Empresa::create(['denominacion' => "EMPRESA {$sufijo}", 'nit' => "NIT{$sufijo}", 'tipo_empresa' => 'CLIENTE']);
         $edificio = Edificio::create(['codigo_edificio' => "E-{$sufijo}", 'denominacion' => "EDIFICIO {$sufijo}", 'tipo_edificacion' => 'X', 'empresa_id' => $empresa->id, 'cobrador_id' => $cobradorId, 'latitud' => -16.51, 'longitud' => -68.12]);
-        $contrato = Contrato::create(['codigo_contrato' => "C-{$sufijo}", 'empresa_id' => $empresa->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => '2026-01-01', 'fecha_fin' => '2026-12-31', 'monto_total' => 10000]);
+        $contrato = $this->contratoAprobado(['codigo_contrato' => "C-{$sufijo}", 'empresa_id' => $empresa->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => '2026-01-01', 'fecha_fin' => '2026-12-31', 'monto_total' => 10000]);
 
         return CuotaContrato::create(['contrato_id' => $contrato->id, 'nro_cuota' => 1, 'fecha_cuota' => $fecha, 'monto_bs' => $monto, 'estado_cuota' => 'PENDIENTE', 'concepto' => $concepto]);
     }

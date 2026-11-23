@@ -37,7 +37,7 @@ class CobradorService
         $hasta = today()->addDays(self::DIAS_ANTICIPO);
 
         $edificios = Edificio::where('cobrador_id', $cobradorId)->where('estado', true)
-            ->with(['empresa', 'equipos', 'contactoCobranzas', 'contratos' => fn ($q) => $q->where('estado_registro', '!=', 'ANL')->with([
+            ->with(['empresa', 'equipos', 'contactoCobranzas', 'contratos' => fn ($q) => $q->where('estado_registro', 'APR')->with([
                 'cuotas' => fn ($c) => $c->where('estado_cuota', '!=', 'COBRADA')->whereDate('fecha_cuota', '<=', $hasta)->orderBy('fecha_cuota')
                     ->withSum(['cobranzas as ya_cobrado' => fn ($q) => $q->where('estado_registro', '!=', 'ANL')], 'cobrado_bs'),
             ])])
@@ -109,7 +109,10 @@ class CobradorService
     public function cuotaDelCobrador(int $cobradorId, int $cuotaId, ?int $sinCobranza = null): array
     {
         $cuota = CuotaContrato::with('contrato.empresa', 'contrato.edificio')
-            ->whereHas('contrato', fn ($q) => $q->where('estado_registro', '!=', 'ANL')->whereHas('edificio', fn ($e) => $e->where('cobrador_id', $cobradorId)))
+            // Solo cuotas de contratos aprobados, de edificios y clientes no anulados.
+            ->whereHas('contrato', fn ($q) => $q->where('estado_registro', 'APR')
+                ->whereHas('edificio', fn ($e) => $e->where('cobrador_id', $cobradorId)->where('estado_registro', '!=', 'ANL'))
+                ->whereHas('empresa', fn ($e) => $e->where('estado_registro', '!=', 'ANL')))
             ->find($cuotaId);
 
         if (! $cuota) {

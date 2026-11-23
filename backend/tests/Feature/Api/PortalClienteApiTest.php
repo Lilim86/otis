@@ -44,7 +44,7 @@ class PortalClienteApiTest extends TestCase
     {
         $empresa = Empresa::create(['denominacion' => "EMPRESA {$sufijo}", 'nit' => "NIT{$sufijo}", 'tipo_empresa' => 'CLIENTE']);
         $edificio = Edificio::create(['codigo_edificio' => "E-{$sufijo}", 'denominacion' => "EDIFICIO {$sufijo}", 'tipo_edificacion' => 'X', 'empresa_id' => $empresa->id]);
-        $contrato = Contrato::create(['codigo_contrato' => "C-{$sufijo}", 'empresa_id' => $empresa->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => today()->subDays(10)->toDateString(), 'fecha_fin' => today()->addYear()->toDateString(), 'monto_total' => 6000]);
+        $contrato = $this->contratoAprobado(['codigo_contrato' => "C-{$sufijo}", 'empresa_id' => $empresa->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => today()->subDays(10)->toDateString(), 'fecha_fin' => today()->addYear()->toDateString(), 'monto_total' => 6000]);
         $cuota = CuotaContrato::create(['contrato_id' => $contrato->id, 'nro_cuota' => 1, 'fecha_cuota' => today()->addDays(5)->toDateString(), 'monto_bs' => 3000]);
 
         return [$empresa, $contrato, $cuota];

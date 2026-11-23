@@ -51,7 +51,7 @@ class IngenieriaApiTest extends TestCase
     {
         $edificio = Edificio::create(['codigo_edificio' => "E-{$i}", 'denominacion' => "EDIFICIO {$i}", 'tipo_edificacion' => 'X', 'empresa_id' => $this->empresa->id, 'latitud' => $punto[0], 'longitud' => $punto[1]]);
 
-        return Contrato::create(['codigo_contrato' => "C-{$i}", 'empresa_id' => $this->empresa->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => today()->subMonths(6)->toDateString(), 'fecha_fin' => today()->addMonths(6)->toDateString(), 'monto_total' => 12000]);
+        return $this->contratoAprobado(['codigo_contrato' => "C-{$i}", 'empresa_id' => $this->empresa->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => today()->subMonths(6)->toDateString(), 'fecha_fin' => today()->addMonths(6)->toDateString(), 'monto_total' => 12000]);
     }
 
     // -------------------------------------------------------------- rutas
@@ -138,7 +138,7 @@ class IngenieriaApiTest extends TestCase
         $moroso = Empresa::create(['denominacion' => 'MOROSO', 'nit' => '999', 'tipo_empresa' => 'CLIENTE']);
         $puntual = $this->contrato(1, self::PUNTOS[0]);
         $edificio = Edificio::create(['codigo_edificio' => 'E-M', 'denominacion' => 'EDIFICIO M', 'tipo_edificacion' => 'X', 'empresa_id' => $moroso->id]);
-        $atrasado = Contrato::create(['codigo_contrato' => 'C-M', 'empresa_id' => $moroso->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => today()->subMonths(6)->toDateString(), 'fecha_fin' => today()->addMonths(6)->toDateString(), 'monto_total' => 12000]);
+        $atrasado = $this->contratoAprobado(['codigo_contrato' => 'C-M', 'empresa_id' => $moroso->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => today()->subMonths(6)->toDateString(), 'fecha_fin' => today()->addMonths(6)->toDateString(), 'monto_total' => 12000]);
 
         foreach ([[$puntual, 0], [$atrasado, 45]] as [$contrato, $atraso]) {
             foreach (range(1, 5) as $n) {

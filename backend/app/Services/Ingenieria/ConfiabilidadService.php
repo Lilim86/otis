@@ -30,7 +30,7 @@ class ConfiabilidadService
     public function analizar(): array
     {
         $contratos = Contrato::with(['edificio:id,denominacion,latitud,longitud', 'edificio.equipos:id,edificio_id', 'empresa:id,denominacion'])
-            ->where('estado_registro', '!=', 'ANL')->whereDate('fecha_fin', '>=', today())->get();
+            ->where('estado_registro', 'APR')->whereDate('fecha_fin', '>=', today())->get();
         $visitas = VisitaMantenimiento::whereIn('contrato_id', $contratos->pluck('id'))->where('situacion', '!=', 'CANCELADA')->get()->groupBy('contrato_id');
         $intervalo = (int) config('sofia.mantenimiento.intervalo_dias_habiles');
 

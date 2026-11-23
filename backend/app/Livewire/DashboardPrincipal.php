@@ -27,8 +27,8 @@ class DashboardPrincipal extends Component
         // 1. Contamos las estadísticas de tu Base de Datos
         $this->totalEdificios = Edificio::count();
         $this->totalEquipos = Equipo::count();
-        $this->totalContratos = Contrato::count();
-        $this->recaudacion = Contrato::sum('monto_total');
+        $this->totalContratos = Contrato::vigentes()->count();
+        $this->recaudacion = Contrato::vigentes()->sum('monto_total');
 
         // 2. ¡CONSUMO DE API EXTERNA EN TIEMPO REAL!
         try {

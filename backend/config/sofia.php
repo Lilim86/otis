@@ -25,6 +25,7 @@ return [
         'PERSONAL' => 'Personal',
         'BENEFICIARIO' => 'Beneficiario',
         'COBRADOR' => 'Cobrador',
+        'CONTACTO_CLIENTE' => 'Contacto del cliente (técnico o de cobranza)',
         'TECNICO' => 'Técnico',
     ],
 
@@ -57,6 +58,8 @@ return [
     'tipos_almacen' => ['A' => 'Almacén administrativo', 'H' => 'Almacén de herramientas', 'R' => 'Almacén de repuestos', 'M' => 'Almacén de materiales'],
 
     'estados_cuota' => ['PENDIENTE' => 'Pendiente de facturar', 'FACTURADA' => 'Facturada', 'COBRADA' => 'Cobrada'],
+    // Situación calculada de la cuota (lo que se muestra): las de arriba más VENCIDA (fecha pasada y sin cobrar).
+    'situaciones_cuota' => ['PENDIENTE' => 'Pendiente de facturar', 'FACTURADA' => 'Facturada', 'VENCIDA' => 'Vencida', 'COBRADA' => 'Cobrada'],
 
     // Portal del cobrador: qué cobra, cómo le pagan y en qué va su rendición ante Tesorería.
     'tipos_cobro' => ['MANTENIMIENTO' => 'Mantenimiento', 'CONTRATO' => 'Contrato y renovación'],
@@ -105,7 +108,10 @@ return [
         ],
     ],
     'mantenimiento' => [
-        'intervalo_dias_habiles' => 30,
+        // Frecuencia por defecto de las visitas preventivas (cada contrato puede tener la suya). 21 hábiles ≈ una por mes.
+        'intervalo_dias_habiles' => (int) env('MANTENIMIENTO_INTERVALO_DIAS_HABILES', 30),
+        // La primera visita cae dentro de estos días hábiles desde el inicio del contrato.
+        'primera_visita_dias_habiles' => 5,
         // Visitas que un técnico puede tener en un mismo día.
         'max_visitas_por_dia' => 4,
         // Feriados nacionales de fecha fija (mes-día). Los móviles (Carnaval, Viernes Santo, Corpus Christi) no están.

@@ -70,4 +70,10 @@ class Equipo extends Auditable
     {
         return $this->belongsToMany(Insumo::class, 'equipo_insumos')->withPivot('cantidad')->withTimestamps();
     }
+
+    /** Contratos que cubren este equipo. */
+    public function contratos()
+    {
+        return $this->belongsToMany(Contrato::class, 'contrato_equipo')->withTimestamps();
+    }
 }

@@ -29,10 +29,10 @@ class PortalClienteController extends Controller
         return (int) $request->user()->empresa_id;
     }
 
-    /** Contratos vigentes o pasados de la empresa, sin los anulados. */
+    /** Contratos aprobados de la empresa (vigentes o pasados): los no aprobados no cuentan en el portal. */
     private function contratos(Request $request)
     {
-        return Contrato::where('empresa_id', $this->empresaId($request))->where('estado_registro', '!=', 'ANL');
+        return Contrato::where('empresa_id', $this->empresaId($request))->aprobados();
     }
 
     private function contratoPropio(Request $request, int $id): Contrato
@@ -166,6 +166,8 @@ class PortalClienteController extends Controller
 
         $contrato = $this->contratoPropio($request, $d['contrato_id']);
         abort_unless(Carbon::parse($contrato->fecha_fin)->gte(today()), 422, 'El contrato ya no está vigente.');
+        $motivo = app(\App\Services\ContratoService::class)->bloqueo($contrato->load(['edificio', 'empresa']));
+        abort_if($motivo !== null, 422, (string) $motivo);
 
         $clase = $triage->clasificar($d['descripcion'], (bool) ($d['urgente'] ?? false));
         $fecha = $triage->fechaAtencion($clase['prioridad'], $d['fecha_deseada'] ?? null);

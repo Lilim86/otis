@@ -55,7 +55,7 @@ class NotificacionesClienteService
         }
 
         $cuotas = CuotaContrato::with('contrato.edificio')->where('estado_cuota', '!=', 'COBRADA')
-            ->whereHas('contrato', fn ($q) => $q->where('estado_registro', '!=', 'ANL'))->whereDate('fecha_cuota', '<=', today()->addDays(self::DIAS_AVISO_CUOTA))->get();
+            ->whereHas('contrato', fn ($q) => $q->where('estado_registro', 'APR'))->whereDate('fecha_cuota', '<=', today()->addDays(self::DIAS_AVISO_CUOTA))->get();
 
         foreach ($cuotas as $c) {
             $vencida = $c->fecha_cuota->lt(today());

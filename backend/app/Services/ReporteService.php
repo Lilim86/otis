@@ -75,7 +75,7 @@ class ReporteService
     {
         return CuotaContrato::with(['contrato.empresa', 'contrato.edificio', 'contrato.regional'])
             ->whereYear('fecha_cuota', $gestion)
-            ->whereHas('contrato', fn ($q) => $q->where('estado_registro', '!=', 'ANL')->when($regionalId, fn ($q) => $q->where('regional_id', $regionalId)))
+            ->whereHas('contrato', fn ($q) => $q->where('estado_registro', 'APR')->when($regionalId, fn ($q) => $q->where('regional_id', $regionalId)))
             ->orderBy('fecha_cuota')
             ->get();
     }
@@ -168,7 +168,7 @@ class ReporteService
     private function alertaContratos(int $dias): array
     {
         return Contrato::with(['empresa', 'edificio'])
-            ->where('estado_registro', '!=', 'ANL')
+            ->where('estado_registro', 'APR')
             ->whereDate('fecha_fin', '<=', today()->addDays($dias))
             ->orderBy('fecha_fin')->get()
             ->map(fn ($c) => [

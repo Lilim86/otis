@@ -24,8 +24,9 @@ class DashboardService
         $resumen = [
             'total_edificios' => Edificio::count(),
             'total_equipos' => Equipo::count(),
-            'total_contratos' => Contrato::count(),
-            'monto_contratos' => (float) Contrato::sum('monto_total'),
+            // Solo cuentan los contratos aprobados y vigentes hoy.
+            'total_contratos' => Contrato::vigentes()->count(),
+            'monto_contratos' => (float) Contrato::vigentes()->sum('monto_total'),
             'dolar_bob' => $this->tipoCambio->bolivianosPorDolar(),
         ];
 
@@ -60,20 +61,21 @@ class DashboardService
     private function clientes(): array
     {
         $saldos = DB::table('cobranzas')->join('contratos', 'contratos.id', '=', 'cobranzas.contrato_id')
-            ->whereNull('cobranzas.deleted_at')->where('cobranzas.estado_registro', '!=', 'ANL')
+            ->whereNull('cobranzas.deleted_at')->where('cobranzas.estado_registro', '!=', 'ANL')->where('contratos.estado_registro', 'APR')
             ->groupBy('contratos.empresa_id')->selectRaw('contratos.empresa_id, SUM(cobranzas.monto_facturado - cobranzas.cobrado_bs) AS saldo')
             ->pluck('saldo', 'empresa_id');
 
         $proximas = VisitaMantenimiento::join('contratos', 'contratos.id', '=', 'visitas_mantenimiento.contrato_id')
-            ->whereIn('visitas_mantenimiento.situacion', ['PROGRAMADA', 'REPROGRAMADA', 'SOLICITADA', 'EN_CURSO'])
+            ->whereIn('visitas_mantenimiento.situacion', ['PROGRAMADA', 'REPROGRAMADA', 'SOLICITADA', 'EN_CURSO'])->where('contratos.estado_registro', 'APR')
             ->groupBy('contratos.empresa_id')->selectRaw('contratos.empresa_id, MIN(visitas_mantenimiento.fecha_programada) AS proxima')
             ->pluck('proxima', 'empresa_id');
 
-        return Empresa::withCount(['contratos as contratos_vigentes' => fn ($q) => $q->where('fecha_fin', '>=', today()->toDateString())->where('estado_registro', '!=', 'ANL')])
+        return Empresa::withCount(['contratos as contratos_vigentes' => fn ($q) => $q->where('fecha_fin', '>=', today()->toDateString())->where('estado_registro', 'APR')])
             ->get(['id', 'denominacion'])
             ->map(fn (Empresa $e) => [
                 'id' => $e->id, 'cliente' => $e->denominacion, 'contratos' => $e->contratos_vigentes,
-                'equipos' => Equipo::whereIn('edificio_id', Contrato::where('empresa_id', $e->id)->select('edificio_id'))->count(),
+                // Equipos cubiertos por sus contratos aprobados y vigentes.
+                'equipos' => \Illuminate\Support\Facades\DB::table('contrato_equipo')->whereIn('contrato_id', Contrato::where('empresa_id', $e->id)->vigentes()->select('id'))->distinct()->count('equipo_id'),
                 'por_cobrar_bs' => round((float) ($saldos[$e->id] ?? 0), 2),
                 'proxima_visita' => isset($proximas[$e->id]) ? substr((string) $proximas[$e->id], 0, 10) : null,
             ])->sortByDesc('por_cobrar_bs')->take(10)->values()->all();

@@ -9,8 +9,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Cronograma de mantenimiento preventivo de un contrato: una visita cada N días hábiles
- * (30 por defecto) desde el inicio del contrato hasta su fin. Hábil = de lunes a viernes y no feriado.
+ * Cronograma de mantenimiento preventivo de un contrato: la primera visita dentro de los primeros 5 días hábiles y
+ * luego una cada N días hábiles (los del contrato o los de config) hasta su fin. Hábil = de lunes a viernes y no feriado.
  */
 class CronogramaService
 {
@@ -33,14 +33,23 @@ class CronogramaService
         return $dia;
     }
 
+    /** Días hábiles entre visitas: el del contrato o, si no tiene, el de config. */
+    public function intervalo(Contrato $contrato): int
+    {
+        return (int) ($contrato->intervalo_dias_habiles ?: config('sofia.mantenimiento.intervalo_dias_habiles'));
+    }
+
     /** Fechas de las visitas del contrato, en orden. */
     public function fechas(Contrato $contrato, ?int $intervalo = null): array
     {
-        $intervalo ??= (int) config('sofia.mantenimiento.intervalo_dias_habiles');
+        $intervalo ??= $this->intervalo($contrato);
         $fin = Carbon::parse($contrato->fecha_fin)->startOfDay();
         $fechas = [];
+        // La primera visita, dentro de los primeros días hábiles del contrato (el día de inicio cuenta si es hábil).
+        $primera = min($intervalo, max(1, (int) config('sofia.mantenimiento.primera_visita_dias_habiles', 5)));
+        $inicio = Carbon::parse($contrato->fecha_inicio)->startOfDay();
 
-        for ($dia = $this->sumarDiasHabiles(Carbon::parse($contrato->fecha_inicio)->startOfDay(), $intervalo); $dia->lte($fin); $dia = $this->sumarDiasHabiles($dia, $intervalo)) {
+        for ($dia = $this->sumarDiasHabiles($inicio->copy()->subDay(), $primera); $dia->lte($fin); $dia = $this->sumarDiasHabiles($dia, $intervalo)) {
             $fechas[] = $dia->copy();
         }
 

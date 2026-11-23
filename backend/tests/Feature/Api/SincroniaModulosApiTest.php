@@ -51,7 +51,7 @@ class SincroniaModulosApiTest extends TestCase
         $empresa = Empresa::create(['denominacion' => "EMPRESA {$s}", 'nit' => "NIT{$s}", 'tipo_empresa' => 'CLIENTE']);
         $edificio = Edificio::create(['codigo_edificio' => "E-{$s}", 'denominacion' => "EDIFICIO {$s}", 'tipo_edificacion' => 'X', 'empresa_id' => $edificioEmpresa ?? $empresa->id]);
 
-        return Contrato::create(['codigo_contrato' => "C-{$s}", 'empresa_id' => $empresa->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => today()->subDays(5)->toDateString(), 'fecha_fin' => today()->addYear()->toDateString(), 'monto_total' => 1000]);
+        return $this->contratoAprobado(['codigo_contrato' => "C-{$s}", 'empresa_id' => $empresa->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => today()->subDays(5)->toDateString(), 'fecha_fin' => today()->addYear()->toDateString(), 'monto_total' => 1000]);
     }
 
     public function test_el_stock_inicial_se_registra_como_ingreso_y_luego_solo_cambia_por_movimientos(): void

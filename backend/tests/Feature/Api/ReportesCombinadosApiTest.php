@@ -70,7 +70,7 @@ class ReportesCombinadosApiTest extends TestCase
         // Solo la zona: el reporte debe deducir municipio, provincia, departamento y país.
         $empresa = Empresa::create(['denominacion' => 'ASOCIACION TORRES', 'nit' => '123', 'tipo_empresa' => 'CLIENTE', 'zona_id' => $this->zona->id]);
         $edificio = Edificio::create(['codigo_edificio' => '10101-0', 'denominacion' => 'TORRE AZUL', 'tipo_edificacion' => 'EDIFICIO', 'zona_id' => $this->zona->id, 'empresa_id' => $empresa->id]);
-        $contrato = Contrato::create(['codigo_contrato' => 'C-1', 'empresa_id' => $empresa->id, 'edificio_id' => $edificio->id, 'regional_id' => $this->lapaz->id, 'fecha_inicio' => '2026-01-01', 'fecha_fin' => '2026-12-31', 'monto_total' => 1000]);
+        $contrato = $this->contratoAprobado(['codigo_contrato' => 'C-1', 'empresa_id' => $empresa->id, 'edificio_id' => $edificio->id, 'regional_id' => $this->lapaz->id, 'fecha_inicio' => '2026-01-01', 'fecha_fin' => '2026-12-31', 'monto_total' => 1000]);
         $cuota = CuotaContrato::create(['contrato_id' => $contrato->id, 'nro_cuota' => 1, 'fecha_cuota' => '2026-02-01', 'monto_bs' => 500, 'estado_cuota' => 'PENDIENTE']);
         $cobrador = Persona::create(['tipo_documento' => 'CI', 'numero_documento' => '9', 'primer_apellido' => 'Rojas', 'nombres' => 'Ana', 'tipo_persona' => 'PERSONAL', 'telefono_celular' => '7', 'correo_personal' => 'a@a.com']);
         $cuenta = CuentaBancaria::create(['banco_id' => Banco::create(['nombre' => 'BANCO UNION'])->id, 'numero_cuenta' => '111', 'moneda' => 'BOB']);

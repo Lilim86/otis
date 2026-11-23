@@ -42,7 +42,7 @@ class InformesApiTest extends TestCase
 
     private function contrato(Departamento $regional, string $codigo, ?string $empresa = null): Contrato
     {
-        return Contrato::create([
+        return $this->contratoAprobado([
             'codigo_contrato' => $codigo, 'regional_id' => $regional->id,
             'empresa_id' => Empresa::create(['denominacion' => $empresa ?? "CLIENTE {$codigo}", 'nit' => $codigo, 'tipo_empresa' => 'CLIENTE'])->id,
             'edificio_id' => Edificio::create(['codigo_edificio' => "E-{$codigo}", 'denominacion' => "Edificio {$codigo}", 'tipo_edificacion' => 'X'])->id,

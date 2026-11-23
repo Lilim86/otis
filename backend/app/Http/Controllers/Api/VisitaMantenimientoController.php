@@ -7,6 +7,7 @@ use App\Models\Personal;
 use App\Models\VisitaMantenimiento;
 use App\Services\TableroTecnicosService;
 use App\Services\ComprobanteService;
+use App\Services\ContratoService;
 use App\Services\CronogramaService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
@@ -35,7 +36,12 @@ class VisitaMantenimientoController extends CrudController
         $presencia = $registro ? ['sometimes', 'required'] : ['required'];
 
         return [
-            'contrato_id' => [...$presencia, $this->existe('contratos')],
+            'contrato_id' => [...$presencia, $this->existe('contratos'), function ($a, $v, $fallar) use ($registro) {
+                // Solo un contrato aprobado (y con edificio y cliente no anulados) admite visitas nuevas.
+                if ((int) $v !== (int) $registro?->contrato_id && ($motivo = app(ContratoService::class)->bloqueo(Contrato::with(['edificio', 'empresa'])->find($v)))) {
+                    $fallar($motivo);
+                }
+            }],
             'tipo' => ['sometimes', Rule::in(['PREVENTIVO', 'CORRECTIVO'])],
             'fecha_programada' => [...$presencia, 'date', fn ($a, $v, $fallar) => $this->validarAgenda($registro, $v, $fallar)],
             'fecha_realizada' => ['nullable', 'date', 'before_or_equal:today'],
@@ -115,8 +121,11 @@ class VisitaMantenimientoController extends CrudController
             'intervalo_dias_habiles' => ['nullable', 'integer', 'min:1', 'max:365'],
         ]);
 
-        $contrato = Contrato::findOrFail($datos['contrato_id']);
-        abort_if($contrato->estado_registro === 'ANL', 422, 'El contrato está anulado.');
+        $contrato = Contrato::with(['edificio', 'empresa'])->findOrFail($datos['contrato_id']);
+        // Solo un contrato aprobado genera visitas.
+        if ($motivo = app(ContratoService::class)->bloqueo($contrato)) {
+            return response()->json(['message' => $motivo, 'errors' => ['contrato_id' => [$motivo]]], 422);
+        }
 
         $visitas = $cronograma->generar($contrato, (bool) ($datos['regenerar'] ?? false), $datos['intervalo_dias_habiles'] ?? null);
 

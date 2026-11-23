@@ -113,7 +113,7 @@ class Fase1UnDatoTest extends TestCase
         // La visita no acepta como técnico a quien no lo es.
         $empresa = Empresa::create(['denominacion' => 'CLIENTE', 'nit' => '1', 'tipo_empresa' => 'PRIVADA']);
         $edificio = Edificio::create(['codigo_edificio' => 'E-2', 'denominacion' => 'TORRE', 'tipo_edificacion' => 'EDIFICIO_DEPARTAMENTOS']);
-        $contrato = Contrato::create(['codigo_contrato' => 'C-1', 'empresa_id' => $empresa->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => today()->subMonth()->toDateString(), 'fecha_fin' => today()->addYear()->toDateString(), 'monto_total' => 1000]);
+        $contrato = $this->contratoAprobado(['codigo_contrato' => 'C-1', 'empresa_id' => $empresa->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => today()->subMonth()->toDateString(), 'fecha_fin' => today()->addYear()->toDateString(), 'monto_total' => 1000]);
         $this->postJson('/api/visitas-mantenimiento', ['contrato_id' => $contrato->id, 'fecha_programada' => today()->toDateString(), 'tecnico_id' => $contadora->id])
             ->assertStatus(422)->assertJsonValidationErrors('tecnico_id');
         $this->postJson('/api/visitas-mantenimiento', ['contrato_id' => $contrato->id, 'fecha_programada' => today()->toDateString(), 'tecnico_id' => $tecnico->id])
