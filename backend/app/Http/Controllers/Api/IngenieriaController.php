@@ -91,7 +91,15 @@ class IngenieriaController extends Controller
     {
         $d = $request->validate(['descripcion' => ['required', 'string', 'max:1000'], 'urgente' => ['nullable', 'boolean']]);
 
-        return response()->json(['data' => $triage->clasificar($d['descripcion'], (bool) ($d['urgente'] ?? false))]);
+        // El clasificador único (el mismo de Emergencias, la Bandeja y el portal).
+        $s = app(\App\Contracts\ClasificadorEmergencias::class)->clasificar($d['descripcion'], null);
+        $p = ($d['urgente'] ?? false) && in_array($s['prioridad'], ['P3', 'P4'], true) ? 'P2' : $s['prioridad'];
+
+        return response()->json(['data' => [
+            'prioridad' => $p, 'nombre' => ['P1' => 'Crítica', 'P2' => 'Alta', 'P3' => 'Media', 'P4' => 'Baja'][$p],
+            'palabras' => $s['senales'] ?? [], 'objetivo_horas' => PrioridadFallasService::objetivoHoras($p),
+            'componente' => $s['componente'], 'confianza' => $s['confianza'], 'origen' => $s['origen'],
+        ]]);
     }
 
     public function cobranza(CobranzaAnaliticaService $analitica): JsonResponse

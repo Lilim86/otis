@@ -156,6 +156,15 @@ class ContratoService
         });
     }
 
+    /** Equipos que cubre el contrato; si todavía no tiene cargados, los equipos activos de su edificio. */
+    public function equiposDe(Contrato $contrato): Collection
+    {
+        $cubiertos = $contrato->equipos()->where('equipos.estado', true)->where('equipos.estado_registro', '!=', 'ANL')->orderBy('equipos.codigo')->get();
+
+        return $cubiertos->isNotEmpty() ? $cubiertos
+            : Equipo::where('edificio_id', $contrato->edificio_id)->where('estado', true)->where('estado_registro', '!=', 'ANL')->orderBy('codigo')->get();
+    }
+
     /** Equipos válidos para el contrato: del mismo edificio y activos. Devuelve el mensaje de error o null. */
     public function validarEquipos(array $equipoIds, ?int $edificioId): ?string
     {

@@ -52,9 +52,12 @@ async function iniciar(v) {
     aviso.value = { tipo: 'error', texto: leerError(e).mensaje }
   }
 }
+const equipoAtendido = ref('') // en una correctiva: qué ascensor falló
+
 async function abrir(v) {
   cerrando.value = v
   informe.value = v.informe ?? ''
+  equipoAtendido.value = v.equipo_id ?? (v.equipos.length === 1 ? v.equipos[0].id : '')
   usados.value = []
   error.value = ''
   materiales.value = await tecnico.materiales().catch(() => [])
@@ -72,7 +75,11 @@ async function completar() {
   enviando.value = true
   try {
     const lista = usados.value.filter((u) => u.insumo_id).map((u) => ({ insumo_id: u.insumo_id, almacen_id: u.almacen_id, cantidad: u.cantidad }))
-    await tecnico.completar(cerrando.value.id, informe.value.trim(), lista)
+    if (cerrando.value.tipo === 'CORRECTIVO' && !equipoAtendido.value) {
+      error.value = 'Indica qué equipo atendiste.'
+      return
+    }
+    await tecnico.completar(cerrando.value.id, informe.value.trim(), lista, equipoAtendido.value)
     cerrando.value = null
     aviso.value = { tipo: 'ok', texto: 'Visita cerrada. El cliente ya puede ver tu informe y firmar su conformidad.' }
     await cargar()
@@ -137,6 +144,12 @@ async function completar() {
       <form class="my-8 w-full max-w-lg rounded-xl bg-white p-6 shadow-xl" novalidate @submit.prevent="completar">
         <h2 class="text-lg font-bold text-marca-900">Informe de la visita</h2>
         <p class="text-sm text-slate-500">{{ cerrando.edificio }} · {{ fecha(cerrando.fecha_programada) }}</p>
+        <label v-if="!cerrando.equipo_id && cerrando.equipos.length" class="mt-4 block text-sm"><span class="text-slate-600">Equipo atendido <span v-if="cerrando.tipo === 'CORRECTIVO'" class="text-red-600">*</span></span>
+          <select v-model="equipoAtendido" class="mt-1 w-full rounded border border-slate-300 px-3 py-2">
+            <option value="">— Elegir —</option>
+            <option v-for="e in cerrando.equipos" :key="e.id" :value="e.id">{{ e.codigo }} · {{ e.descripcion }}</option>
+          </select>
+        </label>
         <label class="mt-4 block text-sm"><span class="text-slate-600">Trabajo realizado y novedades <span class="text-red-600">*</span></span>
           <textarea v-model="informe" rows="6" placeholder="Ej: Se lubricaron guías y cables, se revisó el freno y el sensor de puertas. Sin novedades." class="mt-1 w-full rounded border px-3 py-2 focus:outline-none" :class="error ? 'border-rose-400' : 'border-slate-300 focus:border-oro-500'"></textarea>
           <span v-if="error" class="text-xs text-red-600">{{ error }}</span>

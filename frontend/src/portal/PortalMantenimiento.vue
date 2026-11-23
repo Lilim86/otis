@@ -37,12 +37,15 @@ watch(filtros, cargar)
 
 // ---- solicitar un servicio -----------------------------------------------------
 const modal = ref(false)
-const form = reactive({ contrato_id: '', descripcion: '', urgente: false, fecha_deseada: '' })
+const form = reactive({ contrato_id: '', equipo_id: '', descripcion: '', urgente: false, fecha_deseada: '' })
+// Ascensores del contrato elegido (los que cubre): el cliente dice cuál falla.
+const equiposDelContrato = () => contratos.value.find((c) => c.id === Number(form.contrato_id))?.equipos ?? []
 const errores = ref({})
 const enviando = ref(false)
 
 function abrir() {
-  Object.assign(form, { contrato_id: contratos.value.find((c) => c.vigente)?.id ?? '', descripcion: '', urgente: false, fecha_deseada: '' })
+  Object.assign(form, { contrato_id: contratos.value.find((c) => c.vigente)?.id ?? '', equipo_id: '', descripcion: '', urgente: false, fecha_deseada: '' })
+  if (equiposDelContrato().length === 1) form.equipo_id = equiposDelContrato()[0].id
   errores.value = {}
   modal.value = true
 }
@@ -172,8 +175,15 @@ async function verInforme(v) {
       <form class="my-8 w-full max-w-lg rounded-xl bg-white p-6 shadow-xl" novalidate @submit.prevent="solicitar">
         <h2 class="font-display text-xl font-semibold text-marca-900">Reportar una falla</h2>
         <label class="mt-4 block text-sm"><span class="text-slate-600">Contrato <span class="text-red-600">*</span></span>
-          <select v-model="form.contrato_id" class="mt-1 w-full rounded border border-slate-300 px-3 py-2"><option value="">— Elegir —</option><option v-for="c in contratos.filter((x) => x.vigente)" :key="c.id" :value="c.id">{{ c.codigo }} · {{ c.edificio }}</option></select>
+          <select v-model="form.contrato_id" class="mt-1 w-full rounded border border-slate-300 px-3 py-2" @change="form.equipo_id = equiposDelContrato().length === 1 ? equiposDelContrato()[0].id : ''"><option value="">— Elegir —</option><option v-for="c in contratos.filter((x) => x.vigente)" :key="c.id" :value="c.id">{{ c.codigo }} · {{ c.edificio }}</option></select>
           <span v-if="errores.contrato_id" class="text-xs text-red-600">{{ errores.contrato_id }}</span>
+        </label>
+        <label class="mt-3 block text-sm"><span class="text-slate-600">¿Qué ascensor falla? <span class="text-red-600">*</span></span>
+          <select v-model="form.equipo_id" :disabled="!form.contrato_id" class="mt-1 w-full rounded border border-slate-300 px-3 py-2 disabled:bg-slate-100">
+            <option value="">— Elegir —</option>
+            <option v-for="e in equiposDelContrato()" :key="e.id" :value="e.id">{{ e.codigo }} · {{ e.descripcion }}</option>
+          </select>
+          <span v-if="errores.equipo_id" class="text-xs text-red-600">{{ errores.equipo_id }}</span>
         </label>
         <label class="mt-3 block text-sm"><span class="text-slate-600">¿Qué está pasando? <span class="text-red-600">*</span></span>
           <textarea v-model="form.descripcion" rows="4" placeholder="Ej: La puerta de la cabina no cierra bien en el piso 3" class="mt-1 w-full rounded border border-slate-300 px-3 py-2 focus:border-oro-500 focus:outline-none"></textarea>

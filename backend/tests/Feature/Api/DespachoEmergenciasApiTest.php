@@ -97,17 +97,22 @@ class DespachoEmergenciasApiTest extends TestCase
         $this->assertGreaterThan(55, $s['confianza']);
     }
 
-    public function test_normaliza_tildes_y_sin_coincidencias_es_media_con_poca_confianza(): void
+    /** Clasificador único: la criticidad es la prioridad del triage (P1 = CRITICA … P4 = BAJA). */
+    public function test_normaliza_tildes_y_sin_coincidencias_es_baja_con_poca_confianza(): void
     {
         $reglas = app(ClasificadorPorReglas::class);
 
         $s = $reglas->clasificar('El BOTÓN del piso 5 no responde', null);
         $this->assertSame(['ALTA', 'BOTONERA_SENALIZACION'], [$s['criticidad'], $s['componente']]);
-        $this->assertSame(['ALTA', 'FRENOS'], array_values(array_intersect_key($reglas->clasificar('Está parado, el freno no suelta', null), array_flip(['criticidad', 'componente']))));
+        // Detenido y con el freno trabado es riesgo físico: P1.
+        $this->assertSame(['CRITICA', 'FRENOS'], array_values(array_intersect_key($reglas->clasificar('Está parado, el freno no suelta', null), array_flip(['criticidad', 'componente']))));
         // Palabras ambiguas que no deben confundir: una luz apagada es menor y "llamadas" no es la botonera.
         $this->assertSame(['BAJA', 'BOTONERA_SENALIZACION'], array_values(array_intersect_key($reglas->clasificar('La luz de la botonera no enciende', null), array_flip(['criticidad', 'componente']))));
         $this->assertSame(['ALTA', 'OTRO'], array_values(array_intersect_key($reglas->clasificar('No funciona, no responde a las llamadas', null), array_flip(['criticidad', 'componente']))));
-        $this->assertSame(['MEDIA', 'OTRO', 30.0], array_values(array_intersect_key($reglas->clasificar('Algo raro pasa', null), array_flip(['criticidad', 'componente', 'confianza']))));
+        $this->assertSame(['BAJA', 'OTRO', 30.0], array_values(array_intersect_key($reglas->clasificar('Algo raro pasa', null), array_flip(['criticidad', 'componente', 'confianza']))));
+        // Señales nuevas: «atascó» con gente adentro y el componente ya no es «Otro».
+        $atasco = $reglas->clasificar('Se atascó el ascensor, hay personas atascadas', null);
+        $this->assertSame(['P1', 'PUERTAS'], [$atasco['prioridad'], $atasco['componente']]);
     }
 
     public function test_el_repuesto_sugerido_es_el_mas_usado_en_ese_componente(): void

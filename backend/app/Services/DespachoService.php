@@ -6,6 +6,7 @@ use App\Contracts\ClasificadorEmergencias;
 use App\Mail\EmergenciaAsignadaMail;
 use App\Models\Emergencia;
 use App\Models\Personal;
+use App\Services\Ingenieria\PrioridadFallasService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -20,9 +21,16 @@ use Throwable;
  */
 class DespachoService
 {
+    /** Lo último que devolvió el clasificador (señales detectadas, etc.). */
+    public ?array $ultima = null;
+
     public function __construct(private ClasificadorEmergencias $clasificador) {}
 
-    /** Guarda en la emergencia lo que sugiere el clasificador. No pisa la criticidad que eligió la persona. */
+    /**
+     * Guarda en la emergencia lo que dice el clasificador único: prioridad P1..P4 con su tiempo objetivo,
+     * componente e insumo probables. Si la persona eligió una criticidad, esa manda (y la prioridad la sigue).
+     * Personas atrapadas es siempre P1 / CRITICA.
+     */
     public function clasificar(Emergencia $e): Emergencia
     {
         $s = $this->clasificador->clasificar((string) $e->descripcion_fallo, $e->equipo, (bool) $e->personas_atrapadas);
@@ -34,9 +42,11 @@ class DespachoService
             'confianza_sugerencia' => $s['confianza'],
             'origen_sugerencia' => $s['origen'],
         ]);
-        // Personas atrapadas es siempre crítico, aunque se haya elegido otra cosa.
         $e->criticidad = $e->personas_atrapadas ? 'CRITICA' : ($e->criticidad ?: $s['criticidad']);
         $e->gravedad = Emergencia::gravedadDe($e->criticidad) ?? $e->gravedad;
+        $prioridad = PrioridadFallasService::prioridadDe($e->criticidad) ?? $s['prioridad'];
+        $e->forceFill(['prioridad' => $prioridad, 'objetivo_horas' => PrioridadFallasService::objetivoHoras($prioridad)]);
+        $this->ultima = $s;
 
         return $e;
     }
@@ -99,13 +109,23 @@ class DespachoService
             throw ValidationException::withMessages(['tecnico_id' => 'Elige un técnico vigente.']);
         }
 
-        DB::transaction(function () use ($e, $tecnico) {
-            $e->forceFill(['tecnico_id' => $tecnico->id, 'fecha_asignacion' => now(), 'situacion' => 'En Proceso'])->save();
+        $this->aplicarAsignacion($e, $tecnico->id);
+
+        return $e->fresh(['equipo.edificio.zona', 'tecnico.zonaBase', 'insumoSugerido', 'visita']);
+    }
+
+    /**
+     * Deja a cargo al técnico: la emergencia pasa a "En Proceso" con la hora de asignación y su visita
+     * correctiva queda con el mismo técnico. El correo sale recién cuando se confirma la transacción.
+     */
+    public function aplicarAsignacion(Emergencia $e, int $tecnicoId, bool $automatica = false): void
+    {
+        DB::transaction(function () use ($e, $tecnicoId, $automatica) {
+            $e->forceFill(['tecnico_id' => $tecnicoId, 'fecha_asignacion' => now(), 'situacion' => 'En Proceso'])->save();
+            $e->visita?->update(['tecnico_id' => $tecnicoId, 'asignada_automaticamente' => $automatica]);
         });
 
-        $this->avisar($e->fresh(['equipo.edificio.zona', 'tecnico.usuario']));
-
-        return $e->fresh(['equipo.edificio.zona', 'tecnico.zonaBase', 'insumoSugerido']);
+        DB::afterCommit(fn () => $this->avisar($e->fresh(['equipo.edificio.zona', 'tecnico.usuario'])));
     }
 
     /** El correo no debe frenar el despacho: si falla, queda en el log. */
@@ -133,15 +153,13 @@ class DespachoService
         }
     }
 
-    /** Bandeja: emergencias abiertas, de la más crítica a la menos, y dentro de cada una la más antigua primero. */
+    /** Bandeja: emergencias abiertas, de P1 a P4, y dentro de cada una la más antigua primero. */
     public function bandeja(): Collection
     {
-        $pesos = collect(config('sofia.criticidades'))->map(fn ($c) => $c['peso']);
-        $caso = 'CASE '.$pesos->map(fn ($p, $c) => "WHEN criticidad = '{$c}' THEN {$p}")->implode(' ').' ELSE 0 END';
-
-        return Emergencia::with(['equipo.edificio.zona', 'tecnico.zonaBase', 'insumoSugerido'])
+        return Emergencia::with(['equipo.edificio.zona', 'tecnico.zonaBase', 'insumoSugerido', 'visita'])
             ->whereIn('situacion', Emergencia::ABIERTAS)
-            ->orderByRaw("{$caso} DESC")->orderBy('created_at')->orderBy('id')
+            ->orderByRaw("CASE WHEN prioridad IS NULL THEN 9 ELSE CAST(SUBSTR(prioridad, 2, 1) AS INTEGER) END")
+            ->orderBy('created_at')->orderBy('id')
             ->get();
     }
 }

@@ -46,6 +46,8 @@ class PortalClienteApiTest extends TestCase
         $edificio = Edificio::create(['codigo_edificio' => "E-{$sufijo}", 'denominacion' => "EDIFICIO {$sufijo}", 'tipo_edificacion' => 'X', 'empresa_id' => $empresa->id]);
         $contrato = $this->contratoAprobado(['codigo_contrato' => "C-{$sufijo}", 'empresa_id' => $empresa->id, 'edificio_id' => $edificio->id, 'fecha_inicio' => today()->subDays(10)->toDateString(), 'fecha_fin' => today()->addYear()->toDateString(), 'monto_total' => 6000]);
         $cuota = CuotaContrato::create(['contrato_id' => $contrato->id, 'nro_cuota' => 1, 'fecha_cuota' => today()->addDays(5)->toDateString(), 'monto_bs' => 3000]);
+        // El ascensor que cubre el contrato (al reportar una falla se dice cuál falla).
+        $contrato->equipos()->attach(\App\Models\Equipo::create(['codigo' => "ASC-{$sufijo}", 'descripcion' => 'Ascensor', 'edificio_id' => $edificio->id]));
 
         return [$empresa, $contrato, $cuota];
     }
@@ -115,7 +117,7 @@ class PortalClienteApiTest extends TestCase
         $this->assertSame([$this->contrato->id], collect($this->getJson('/api/portal/cronograma')->json('data'))->pluck('contrato_id')->unique()->all());
         $this->getJson("/api/portal/mantenimientos?contrato_id={$ajeno->id}")->assertOk()->assertJsonCount(0, 'data');
         $this->pagar($this->pago(['cuota_id' => $cuotaAjena->id]))->assertUnprocessable();
-        $this->postJson('/api/portal/mantenimientos/solicitar', ['contrato_id' => $ajeno->id, 'descripcion' => 'El ascensor hace ruido'])->assertNotFound();
+        $this->postJson('/api/portal/mantenimientos/solicitar', ['contrato_id' => $ajeno->id, 'equipo_id' => $ajeno->equipos()->value('equipos.id'), 'descripcion' => 'El ascensor hace ruido'])->assertNotFound();
     }
 
     public function test_un_usuario_de_la_empresa_no_entra_al_portal(): void
@@ -131,7 +133,7 @@ class PortalClienteApiTest extends TestCase
         Sanctum::actingAs($this->cliente);
 
         $this->postJson('/api/portal/mantenimientos/solicitar', ['contrato_id' => $this->contrato->id, 'descripcion' => 'corto'])->assertUnprocessable();
-        $id = $this->postJson('/api/portal/mantenimientos/solicitar', ['contrato_id' => $this->contrato->id, 'descripcion' => 'La puerta de cabina no cierra bien', 'urgente' => true])
+        $id = $this->postJson('/api/portal/mantenimientos/solicitar', ['contrato_id' => $this->contrato->id, 'equipo_id' => $this->contrato->equipos()->value('equipos.id'), 'descripcion' => 'La puerta de cabina no cierra bien', 'urgente' => true])
             ->assertCreated()->assertJsonPath('data.situacion', 'SOLICITADA')->assertJsonPath('data.tipo', 'CORRECTIVO')->json('data.id');
         $this->assertStringStartsWith('[URGENTE]', VisitaMantenimiento::find($id)->descripcion);
 

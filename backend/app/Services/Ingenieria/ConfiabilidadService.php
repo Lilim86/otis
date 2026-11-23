@@ -128,7 +128,9 @@ class ConfiabilidadService
         $tolerancia = (int) config('sofia.ingenieria.tolerancia_dias');
         $objetivos = config('sofia.ingenieria.objetivo_horas');
         $visitas = VisitaMantenimiento::whereDate('fecha_programada', '>=', $desde)->whereDate('fecha_programada', '<=', min($hasta, today()->toDateString()))
-            ->where('situacion', '!=', 'CANCELADA')->get();
+            ->where('situacion', '!=', 'CANCELADA')
+            // Solo contratos aprobados (los demás no cuentan en ningún indicador).
+            ->whereHas('contrato', fn ($q) => $q->where('estado_registro', 'APR'))->get();
 
         $preventivas = $visitas->where('tipo', 'PREVENTIVO');
         $vencidas = $preventivas->filter(fn ($v) => $v->fecha_programada->copy()->addDays($tolerancia)->lt(today()) || $v->situacion === 'REALIZADA');
@@ -155,7 +157,9 @@ class ConfiabilidadService
                 'respuesta_promedio_horas' => $correctivas->isNotEmpty() ? round($correctivas->avg($horas), 1) : null,
                 'por_prioridad' => $porPrioridad,
                 // Antes de la clasificación automática todas las fallas se atendían "por orden de llegada".
-                'sin_clasificar' => ['atendidas' => $sinPrioridad->count(), 'respuesta_promedio_horas' => $sinPrioridad->isNotEmpty() ? round($sinPrioridad->avg($horas), 1) : null],
+                // Línea base «antes»: correctivas atendidas por orden de llegada, sin prioridad del triage.
+                'sin_clasificar' => ['atendidas' => $sinPrioridad->count(), 'respuesta_promedio_horas' => $sinPrioridad->isNotEmpty() ? round($sinPrioridad->avg($horas), 1) : null,
+                    'definicion' => 'Promedio de horas desde que se pidió la visita correctiva hasta que el técnico llegó, en las correctivas registradas sin prioridad (antes del triage), en el mismo periodo.'],
             ],
             'satisfaccion' => [
                 'calificadas' => $visitas->whereNotNull('calificacion')->count(),

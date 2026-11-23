@@ -139,6 +139,10 @@ return [
     // La usan el cronograma, la autoasignación, el despacho de emergencias, el panel, «Mi ruta» y la validación de tecnico_id.
     'cargos_tecnicos' => array_filter(array_map('trim', explode(',', env('CARGOS_TECNICOS', 'TECNICO,TECNICO DE CAMPO,TECNICO SUPERVISOR')))),
 
+    // Bandeja de emergencias: alerta (y aviso por correo a quien puede asignar) cuando una emergencia sin técnico
+    // ya consumió esta fracción de su tiempo objetivo (0.5 = la mitad).
+    'despacho' => ['alerta_fraccion' => 0.5],
+
     'tipos_visita' => ['PREVENTIVO' => 'Preventivo', 'CORRECTIVO' => 'Correctivo'],
 
     // Despacho de emergencias: criticidad (con su peso para ordenar la bandeja) y componente afectado.

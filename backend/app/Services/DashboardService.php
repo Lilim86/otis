@@ -65,8 +65,9 @@ class DashboardService
             ->groupBy('contratos.empresa_id')->selectRaw('contratos.empresa_id, SUM(cobranzas.monto_facturado - cobranzas.cobrado_bs) AS saldo')
             ->pluck('saldo', 'empresa_id');
 
-        $proximas = VisitaMantenimiento::join('contratos', 'contratos.id', '=', 'visitas_mantenimiento.contrato_id')
-            ->whereIn('visitas_mantenimiento.situacion', ['PROGRAMADA', 'REPROGRAMADA', 'SOLICITADA', 'EN_CURSO'])->where('contratos.estado_registro', 'APR')
+        // Regla única de «próxima»: la siguiente pendiente con fecha de hoy en adelante.
+        $proximas = VisitaMantenimiento::proximas()->reorder()->join('contratos', 'contratos.id', '=', 'visitas_mantenimiento.contrato_id')
+            ->where('contratos.estado_registro', 'APR')
             ->groupBy('contratos.empresa_id')->selectRaw('contratos.empresa_id, MIN(visitas_mantenimiento.fecha_programada) AS proxima')
             ->pluck('proxima', 'empresa_id');
 

@@ -22,16 +22,35 @@ class PrioridadFallasService
 {
     /** Palabras (sin tildes, en minúscula) y su peso. Un puntaje ≥ 10 es P1, ≥ 6 P2, ≥ 3 P3. */
     private const PALABRAS = [
-        'atrapad' => 10, 'encerrad' => 10, 'persona dentro' => 10, 'personas dentro' => 10, 'rescate' => 10, 'nino dentro' => 10,
-        'humo' => 10, 'fuego' => 10, 'incendio' => 10, 'chispa' => 9, 'electrocu' => 10, 'cayo' => 8, 'caida' => 8, 'desplom' => 10, 'cable roto' => 9, 'freno' => 7,
+        'atrapad' => 10, 'encerrad' => 10, 'personas atasc' => 10, 'gente atasc' => 10, 'persona atasc' => 10, 'olor a quemado' => 9,
+        'atasc' => 6, 'trab' => 6, 'chirr' => 3, 'persona dentro' => 10, 'personas dentro' => 10, 'rescate' => 10, 'nino dentro' => 10,
+        'gente adentro' => 10, 'personas adentro' => 10, 'nino adentro' => 10, 'humo' => 10, 'fuego' => 10, 'incendio' => 10, 'chispa' => 9, 'electrocu' => 10, 'cayo' => 8, 'caida' => 8, 'desplom' => 10, 'cable roto' => 9, 'freno' => 7,
         'no funciona' => 6, 'detenid' => 6, 'parado' => 6, 'paralizad' => 6, 'no arranca' => 6, 'no responde' => 6, 'entre pisos' => 8, 'fuera de servicio' => 6,
         'no abre' => 6, 'no cierra' => 5, 'sin energia' => 6, 'inund' => 7, 'agua en' => 6, 'se detiene' => 6, 'se para' => 6,
-        'ruido' => 3, 'vibra' => 3, 'desnivel' => 4, 'no nivela' => 4, 'golpe' => 3, 'brusco' => 3, 'lento' => 3, 'tarda' => 3, 'atasca' => 4,
-        'boton' => 3, 'pulsador' => 3, 'display' => 2, 'olor' => 4, 'luz' => 2, 'alarma' => 3, 'intercomunicador' => 3, 'citofono' => 2,
+        'ruido' => 3, 'vibra' => 3, 'desnivel' => 4, 'no nivela' => 4, 'golpe' => 3, 'brusco' => 3, 'lento' => 3, 'tarda' => 3,
+        'boton' => 2, 'pulsador' => 2, 'display' => 2, 'olor' => 4, 'luz' => 1, 'alarma' => 3, 'intercomunicador' => 3, 'citofono' => 2,
         'puerta' => 2, 'rayado' => 1, 'limpieza' => 1, 'consulta' => 0,
     ];
 
     private const NOMBRES = ['P1' => 'Crítica', 'P2' => 'Alta', 'P3' => 'Media', 'P4' => 'Baja'];
+
+    /** Equivalencia con la criticidad del despacho (las dos escalas son la misma: P1 = CRITICA … P4 = BAJA). */
+    public const CRITICIDADES = ['P1' => 'CRITICA', 'P2' => 'ALTA', 'P3' => 'MEDIA', 'P4' => 'BAJA'];
+
+    public static function criticidadDe(?string $prioridad): ?string
+    {
+        return self::CRITICIDADES[$prioridad] ?? null;
+    }
+
+    public static function prioridadDe(?string $criticidad): ?string
+    {
+        return array_flip(self::CRITICIDADES)[$criticidad] ?? null;
+    }
+
+    public static function objetivoHoras(string $prioridad): int
+    {
+        return (int) config("sofia.ingenieria.objetivo_horas.{$prioridad}");
+    }
 
     public function __construct(private CronogramaService $cronograma, private TableroTecnicosService $tablero) {}
 
@@ -42,7 +61,7 @@ class PrioridadFallasService
         $encontradas = collect(self::PALABRAS)->filter(fn ($peso, $palabra) => str_contains($texto, $palabra));
         // Se suma la palabra más grave y la mitad del resto (varias señales leves no hacen una crítica).
         $pesos = $encontradas->sortDesc()->values();
-        $puntaje = (int) round(($pesos->first() ?? 0) + $pesos->slice(1)->sum() / 2);
+        $puntaje = (int) floor(($pesos->first() ?? 0) + $pesos->slice(1)->sum() / 2);
 
         $prioridad = match (true) {
             $puntaje >= 10 => 'P1',
@@ -57,8 +76,14 @@ class PrioridadFallasService
 
         return [
             'prioridad' => $prioridad, 'nombre' => self::NOMBRES[$prioridad], 'puntaje' => $puntaje,
-            'palabras' => $encontradas->keys()->values()->all(), 'objetivo_horas' => (int) config("sofia.ingenieria.objetivo_horas.{$prioridad}"),
+            'palabras' => $this->sinRepetir($encontradas->keys()), 'objetivo_horas' => self::objetivoHoras($prioridad),
         ];
+    }
+
+    /** Señales sin las que ya están dentro de otra más larga («atasc» dentro de «personas atasc»). */
+    private function sinRepetir($palabras): array
+    {
+        return $palabras->reject(fn ($p) => $palabras->contains(fn ($otra) => $otra !== $p && str_contains($otra, $p)))->values()->all();
     }
 
     /** Fecha de atención según la prioridad (la del cliente solo se respeta si no es una urgencia). */
@@ -85,7 +110,7 @@ class PrioridadFallasService
         $punto = [(float) $destino->latitud, (float) $destino->longitud];
 
         $mejor = null;
-        foreach ($this->tablero->tecnicos() as $t) {
+        foreach ($this->tablero->tecnicos()->where('disponible', '!==', false) as $t) {
             $hoy = VisitaMantenimiento::with('contrato.edificio:id,latitud,longitud')->where('tecnico_id', $t->id)->whereDate('fecha_programada', today())
                 ->whereIn('situacion', ['PROGRAMADA', 'REPROGRAMADA', 'SOLICITADA', 'EN_CURSO'])->orderByRaw('orden_ruta IS NULL, orden_ruta')->get();
             $ancla = $hoy->firstWhere('situacion', 'EN_CURSO') ?? $hoy->first();

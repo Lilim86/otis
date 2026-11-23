@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { emergencias, leerError } from '@/services'
 import { useSesionStore } from '@/stores/sesion'
-import { CRITICIDAD, COMPONENTE } from '@/modulos/tecnico'
+import { CRITICIDAD, COMPONENTE, PRIORIDAD } from '@/modulos/tecnico'
 
 /**
  * Bandeja del despacho: emergencias abiertas de la más crítica a la menos (y la más antigua primero).
@@ -53,7 +53,11 @@ function transcurrido(iso) {
   return h < 24 ? `${h} h ${min % 60} min` : `${Math.floor(h / 24)} d ${h % 24} h`
 }
 
-const resumen = computed(() => Object.keys(CRITICIDAD).map((c) => ({ codigo: c, n: lista.value.filter((e) => e.criticidad === c).length })))
+// Una sola escala: P1..P4 (P1 = Crítica). El color sigue a la criticidad equivalente.
+const CRIT_DE = { P1: 'CRITICA', P2: 'ALTA', P3: 'MEDIA', P4: 'BAJA' }
+const critDe = (e) => CRIT_DE[e.prioridad] ?? e.criticidad
+const resumen = computed(() => Object.keys(PRIORIDAD).map((p) => ({ codigo: p, n: lista.value.filter((e) => e.prioridad === p).length })))
+const enAlerta = computed(() => lista.value.filter((e) => e.alerta).length)
 
 async function abrir(e) {
   modal.value = { emergencia: e, candidatos: [], cargando: true, eligiendo: null }
@@ -87,10 +91,11 @@ async function asignar(c) {
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 class="text-xl font-bold text-marca-900">Bandeja de emergencias</h1>
-        <p class="text-sm text-slate-500">Abiertas por prioridad: primero la criticidad y, dentro de ella, la que más espera. Se actualiza cada minuto.</p>
+        <p class="text-sm text-slate-500">Abiertas por prioridad (P1 a P4) y, dentro de cada una, la que más espera. P1 y P2 se asignan solas al técnico más cercano. Se actualiza cada minuto.</p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <span v-for="r in resumen" :key="r.codigo" class="rounded-full px-3 py-1 text-xs font-semibold ring-2" :class="COLOR[r.codigo]">{{ CRITICIDAD[r.codigo].texto }}: {{ r.n }}</span>
+        <span v-for="r in resumen" :key="r.codigo" class="rounded-full px-3 py-1 text-xs font-semibold ring-2" :class="COLOR[CRIT_DE[r.codigo]]">{{ PRIORIDAD[r.codigo].texto }}: {{ r.n }}</span>
+        <span v-if="enAlerta" class="animate-pulse rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white">⚠ {{ enAlerta }} pasaron la mitad de su tiempo sin técnico</span>
       </div>
     </div>
 
@@ -100,12 +105,16 @@ async function asignar(c) {
     <p v-else-if="!lista.length" class="mt-4 rounded-lg bg-white p-10 text-center text-slate-500 shadow-sm">No hay emergencias abiertas.</p>
 
     <ol class="mt-4 space-y-3">
-      <li v-for="(e, i) in lista" :key="e.id" class="rounded-lg border-l-4 bg-white p-4 shadow-sm" :class="BORDE[e.criticidad] ?? 'border-l-slate-300'">
+      <li v-for="(e, i) in lista" :key="e.id" class="rounded-lg border-l-4 bg-white p-4 shadow-sm" :class="[BORDE[critDe(e)] ?? 'border-l-slate-300', e.alerta ? 'ring-2 ring-rose-500' : '']">
         <div class="flex flex-wrap items-start gap-4">
           <div class="w-8 text-center font-mono text-lg font-bold text-slate-400">{{ i + 1 }}</div>
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide" :class="COLOR[e.criticidad] ?? 'bg-slate-200 text-slate-700'">{{ CRITICIDAD[e.criticidad]?.texto ?? e.gravedad }}</span>
+              <span class="rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide" :class="COLOR[critDe(e)] ?? 'bg-slate-200 text-slate-700'">{{ PRIORIDAD[e.prioridad]?.texto ?? CRITICIDAD[e.criticidad]?.texto ?? e.gravedad }}</span>
+              <span v-if="e.objetivo_horas" class="text-xs text-slate-500">atender en {{ e.objetivo_horas }} h</span>
+              <span v-if="e.alerta" class="rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-bold text-white">⚠ más de la mitad del tiempo sin técnico</span>
+              <span v-if="e.sin_contrato" class="rounded-full bg-slate-800 px-2.5 py-0.5 text-xs font-bold text-white">Sin contrato vigente</span>
+              <span v-else-if="e.visita" class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">Visita #{{ e.visita.id }} · {{ e.visita.situacion }}</span>
               <span v-if="e.personas_atrapadas" class="animate-pulse rounded-full bg-rose-500/15 px-2.5 py-0.5 text-xs font-bold text-rose-700">Personas atrapadas</span>
               <span class="text-sm font-semibold text-marca-900">{{ e.equipo?.edificio }}</span>
               <span class="text-xs text-slate-500">{{ e.equipo?.codigo }}<template v-if="e.zona"> · zona {{ e.zona }}</template></span>
@@ -114,12 +123,19 @@ async function asignar(c) {
             <p class="mt-1 text-xs text-slate-500">
               Componente probable: <b>{{ COMPONENTE[e.sugerencia.componente] ?? '—' }}</b>
               <template v-if="e.sugerencia.repuesto"> · repuesto: {{ e.sugerencia.repuesto.nombre }} ({{ e.sugerencia.repuesto.stock > 0 ? `${e.sugerencia.repuesto.stock} en almacén` : 'sin stock' }})</template>
-              <template v-if="e.sugerencia.criticidad"> · sugerido {{ CRITICIDAD[e.sugerencia.criticidad]?.texto }} al {{ Math.round(e.sugerencia.confianza ?? 0) }} % ({{ e.sugerencia.origen === 'MODELO' ? 'modelo' : 'reglas' }})</template>
+              <template v-if="e.sugerencia.criticidad"> · confianza {{ Math.round(e.sugerencia.confianza ?? 0) }} % ({{ e.sugerencia.origen === 'MODELO' ? 'modelo' : 'reglas' }})</template>
             </p>
           </div>
           <div class="text-right">
-            <div class="font-mono text-lg font-bold tabular-nums" :class="e.criticidad === 'CRITICA' ? 'text-rose-600' : 'text-marca-900'">{{ transcurrido(e.reportada_en) }}</div>
-            <div class="text-xs text-slate-500">esperando</div>
+            <!-- Dos contadores: «esperando» (sin técnico) y «en atención desde» (con técnico). -->
+            <template v-if="!e.tecnico">
+              <div class="font-mono text-lg font-bold tabular-nums" :class="e.alerta || e.prioridad === 'P1' ? 'text-rose-600' : 'text-marca-900'">{{ transcurrido(e.reportada_en) }}</div>
+              <div class="text-xs text-slate-500">esperando técnico</div>
+            </template>
+            <template v-else>
+              <div class="font-mono text-lg font-bold tabular-nums text-emerald-700">{{ transcurrido(e.fecha_asignacion) }}</div>
+              <div class="text-xs text-slate-500">en atención desde {{ new Date(e.fecha_asignacion).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' }) }}</div>
+            </template>
           </div>
           <div class="w-44 text-right">
             <template v-if="e.tecnico">
@@ -140,7 +156,7 @@ async function asignar(c) {
         <div class="flex items-start justify-between gap-3">
           <div>
             <h2 class="text-lg font-bold text-marca-900">Asignar técnico</h2>
-            <p class="text-sm text-slate-500">{{ modal.emergencia.equipo?.edificio }} · {{ CRITICIDAD[modal.emergencia.criticidad]?.texto }}<template v-if="modal.emergencia.zona"> · zona {{ modal.emergencia.zona }}</template></p>
+            <p class="text-sm text-slate-500">{{ modal.emergencia.equipo?.edificio }} · {{ PRIORIDAD[modal.emergencia.prioridad]?.texto ?? CRITICIDAD[modal.emergencia.criticidad]?.texto }}<template v-if="modal.emergencia.zona"> · zona {{ modal.emergencia.zona }}</template></p>
           </div>
           <button class="text-2xl leading-none text-slate-400 hover:text-slate-600" aria-label="Cerrar" @click="modal = null">×</button>
         </div>

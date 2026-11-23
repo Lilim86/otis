@@ -164,6 +164,15 @@ onMounted(cargarResumen)
           </tbody>
         </table>
         <p class="mt-3 text-xs text-slate-400">Parámetros: factor de tortuosidad de calles 1.35, velocidad media 18 km/h, 75 min por visita, Bs 2.80 por km (config/sofia.php → ingenieria).</p>
+        <!-- Cómo se calcula la línea base «antes» (para que el informe sea verificable). -->
+        <div class="mt-3 rounded bg-slate-50 p-3 text-xs text-slate-600">
+          <p class="font-semibold text-slate-700">¿De dónde sale el «antes»?</p>
+          <ul class="mt-1 list-disc space-y-0.5 pl-4">
+            <li><b>Km:</b> el orden en que se cargaron las visitas del día (sin optimizar) y la asignación por carga de trabajo, contra la ruta óptima y la asignación por cercanía.</li>
+            <li><b>Respuesta a fallas:</b> {{ resumen.servicio.correctivas.sin_clasificar.definicion ?? 'correctivas registradas sin prioridad (antes del triage)' }} Base: {{ resumen.servicio.correctivas.sin_clasificar.atendidas }} falla(s).</li>
+            <li><b>Preventivas a tiempo:</b> realizadas hasta {{ resumen.servicio.preventivas?.tolerancia_dias ?? 2 }} días después de lo programado, sobre las que ya vencieron. Solo cuentan contratos aprobados; los datos se recalculan cada vez que se abre esta pantalla.</li>
+          </ul>
+        </div>
       </div>
     </section>
 
@@ -288,7 +297,7 @@ onMounted(cargarResumen)
         <span class="rounded px-3 py-1 text-lg font-bold" :class="colorPrioridad[clase.prioridad]">{{ clase.prioridad }} · {{ clase.nombre }}</span>
         <p class="mt-3 text-sm">Tiempo máximo de respuesta: <strong>{{ clase.objetivo_horas }} h</strong></p>
         <p class="mt-1 text-sm">Puntaje: <strong>{{ clase.puntaje }}</strong> (≥10 P1 · ≥6 P2 · ≥3 P3)</p>
-        <p class="mt-1 text-sm">Señales detectadas: <span v-if="!clase.palabras.length" class="text-slate-400">ninguna</span><span v-for="p in clase.palabras" :key="p" class="mr-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs">{{ p }}</span></p>
+        <p class="mt-1 text-sm">Señales detectadas: <span v-if="!clase.palabras.length" class="text-slate-400">ninguna</span><span v-else>{{ clase.palabras.join(', ') }}</span></p>
         <p class="mt-3 text-xs text-slate-500">P1 y P2 se programan para hoy y se asignan solas al técnico más cercano (según su posición y su carga del día).</p>
       </div>
     </section>

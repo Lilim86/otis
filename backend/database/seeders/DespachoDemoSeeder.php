@@ -72,6 +72,9 @@ class DespachoDemoSeeder extends Seeder
             }
             $this->sembrar($repuestos);
         });
+        // Un solo flujo de fallas: cada emergencia con su visita correctiva (y P1/P2 asignadas).
+        $r = app(\App\Services\EmergenciaService::class)->completarPendientes();
+        $this->command?->info("Emergencias → visitas: {$r['visitas']} creadas, {$r['asignadas']} P1/P2 asignadas, {$r['sin_contrato']} sin contrato vigente.");
     }
 
     private function laPaz(): Departamento

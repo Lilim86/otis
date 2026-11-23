@@ -24,7 +24,7 @@ class TecnicoController extends Controller
         $hasta = $f['hasta'] ?? today()->addDays(14)->toDateString();
         $ubicacion = new UbicacionResolver;
 
-        $consulta = VisitaMantenimiento::with(['contrato.empresa', 'contrato.edificio.equipos', 'contrato.edificio.contactoTecnico'])
+        $consulta = VisitaMantenimiento::with(['contrato.empresa', 'contrato.edificio.contactoTecnico', 'equipo'])
             ->where('tecnico_id', $request->user()->personal_id)->whereDate('fecha_programada', '<=', $hasta);
 
         // Por defecto: lo pendiente (incluye lo atrasado). Con "realizadas": también el último mes cerrado.
@@ -49,7 +49,10 @@ class TecnicoController extends Controller
                 'edificio' => $edificio?->denominacion, 'direccion' => collect([$u['via'], $u['zona'], $u['municipio'], $u['departamento']])->filter()->implode(', '),
                 'referencia' => $edificio?->referencia_cercana, 'latitud' => $edificio?->latitud, 'longitud' => $edificio?->longitud,
                 'contacto' => $contacto ? ['nombre' => $contacto->nombre_completo, 'telefono' => $contacto->telefono_celular] : null,
-                'equipos' => $edificio?->equipos->map(fn ($e) => ['codigo' => $e->codigo, 'descripcion' => $e->descripcion, 'detalle' => trim("{$e->marca} {$e->modelo}")])->values() ?? [],
+                'equipo_id' => $v->equipo_id,
+                // Equipos del contrato de la visita (o solo el de la visita, si ya lo tiene).
+                'equipos' => ($v->equipo ? collect([$v->equipo]) : app(\App\Services\ContratoService::class)->equiposDe($v->contrato))
+                    ->map(fn ($e) => ['id' => $e->id, 'codigo' => $e->codigo, 'descripcion' => $e->descripcion, 'detalle' => trim("{$e->marca} {$e->modelo}")])->values(),
             ];
         })->values()]);
     }
@@ -95,6 +98,7 @@ class TecnicoController extends Controller
         $datos = $request->validate([
             'informe' => ['required', 'string', 'min:10', 'max:4000'],
             // Lo que se gastó en la visita: sale del almacén automáticamente.
+            'equipo_id' => ['nullable', 'integer', Rule::exists('equipos', 'id')->whereNull('deleted_at')],
             'materiales' => ['nullable', 'array', 'max:30'],
             'materiales.*.insumo_id' => ['required', Rule::exists('insumos', 'id')->whereNull('deleted_at')],
             'materiales.*.almacen_id' => ['required', Rule::exists('almacenes', 'id')->whereNull('deleted_at')],
@@ -103,8 +107,16 @@ class TecnicoController extends Controller
 
         $visita = VisitaMantenimiento::where('tecnico_id', $request->user()->personal_id)->findOrFail($id);
         abort_unless(in_array($visita->situacion, self::ABIERTAS, true), 422, 'Esta visita ya no está abierta.');
+        // Una correctiva se cierra diciendo qué equipo falló (de los que cubre el contrato).
+        $equipoId = $visita->equipo_id ?: ($datos['equipo_id'] ?? null);
+        if ($visita->tipo === 'CORRECTIVO' && ! $equipoId) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['equipo_id' => 'Indica qué equipo atendiste.']);
+        }
+        if (! $visita->equipo_id && $equipoId && ! app(\App\Services\ContratoService::class)->equiposDe($visita->contrato)->contains('id', (int) $equipoId)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['equipo_id' => 'Ese equipo no está cubierto por el contrato de la visita.']);
+        }
 
-        DB::transaction(function () use ($visita, $datos, $inventario) {
+        DB::transaction(function () use ($visita, $datos, $inventario, $equipoId) {
             foreach ($datos['materiales'] ?? [] as $m) {
                 $inventario->registrar([
                     'almacen_id' => $m['almacen_id'], 'insumo_id' => $m['insumo_id'], 'tipo' => 'SALIDA', 'cantidad' => $m['cantidad'],
@@ -112,7 +124,7 @@ class TecnicoController extends Controller
                     'referencia' => "Visita #{$visita->id}", 'costo_unitario_bs' => Insumo::find($m['insumo_id'])?->precio_compra_bs ?? 0,
                 ]);
             }
-            $visita->update(['situacion' => 'REALIZADA', 'fecha_realizada' => today()->toDateString(), 'informe' => $datos['informe']]);
+            $visita->update(['situacion' => 'REALIZADA', 'fecha_realizada' => today()->toDateString(), 'informe' => $datos['informe'], 'equipo_id' => $visita->equipo_id ?: ($datos['equipo_id'] ?? null)]);
         });
         $avisos->visitaRealizada($visita);
 

@@ -19,15 +19,27 @@ class VisitaMantenimientoController extends CrudController
 {
     protected string $modelo = VisitaMantenimiento::class;
 
-    protected array $con = ['contrato.empresa', 'contrato.edificio', 'tecnico'];
+    protected array $con = ['contrato.empresa', 'contrato.edificio', 'tecnico', 'equipo:id,codigo,descripcion,edificio_id'];
 
     protected array $buscar = ['descripcion', 'informe'];
 
-    protected array $filtros = ['contrato_id', 'tipo', 'situacion', 'tecnico_id'];
+    protected array $filtros = ['contrato_id', 'tipo', 'situacion', 'tecnico_id', 'equipo_id', 'prioridad'];
 
     protected array $fechas = ['fecha_programada', 'fecha_realizada'];
 
-    protected array $orden = [['fecha_programada', 'asc']];
+    // La más nueva primero; con ?vista=proximas|atrasadas, la más cercana/antigua primero (lo ordena el scope).
+    protected array $orden = [['fecha_programada', 'desc'], ['id', 'desc']];
+
+    protected function filtrosExtra(\Illuminate\Database\Eloquent\Builder $consulta, Request $request): void
+    {
+        match ($request->query('vista')) {
+            'proximas' => $consulta->proximas(),
+            // El orden de la vista va primero (ascendente: la más urgente arriba); el de la lista queda de desempate.
+            'atrasadas' => $consulta->atrasadas()->orderBy('visitas_mantenimiento.fecha_programada'),
+            default => null,
+        };
+    }
+
 
     protected array $padres = ['contrato' => 'contrato'];
 
@@ -46,6 +58,16 @@ class VisitaMantenimientoController extends CrudController
             'fecha_programada' => [...$presencia, 'date', fn ($a, $v, $fallar) => $this->validarAgenda($registro, $v, $fallar)],
             'fecha_realizada' => ['nullable', 'date', 'before_or_equal:today'],
             'situacion' => ['sometimes', Rule::in(array_keys(config('sofia.situaciones_visita')))],
+            // Equipo que se revisa o que falló: obligatorio en las correctivas; debe estar cubierto por el contrato.
+            'equipo_id' => [
+                Rule::requiredIf(fn () => request('tipo', $registro?->tipo ?? 'PREVENTIVO') === 'CORRECTIVO' && ! $registro?->equipo_id),
+                'nullable', $this->existe('equipos'), function ($a, $v, $fallar) use ($registro) {
+                    $contrato = Contrato::find(request('contrato_id', $registro?->contrato_id));
+                    if ($v && $contrato && ! app(ContratoService::class)->equiposDe($contrato)->contains('id', (int) $v)) {
+                        $fallar('Ese equipo no está cubierto por el contrato de la visita.');
+                    }
+                },
+            ],
             'tecnico_id' => ['nullable', $this->existe('personal'), function ($a, $v, $fallar) use ($registro) {
                 // Regla única de técnico; una visita vieja puede conservar al técnico que ya tenía.
                 if ($v && (int) $v !== (int) $registro?->tecnico_id && ! Personal::with('cargo')->find($v)?->esTecnico()) {

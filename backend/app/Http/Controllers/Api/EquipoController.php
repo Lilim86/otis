@@ -21,6 +21,14 @@ class EquipoController extends CrudController
 
     protected array $filtros = ['edificio_id', 'grupo_id', 'subgrupo1_id', 'subgrupo2_id', 'marca', 'rotacion'];
 
+    /** ?contrato_id=N: los equipos que cubre ese contrato (o los de su edificio si no tiene cargados). */
+    protected function filtrosExtra(\Illuminate\Database\Eloquent\Builder $consulta, \Illuminate\Http\Request $request): void
+    {
+        if ($request->filled('contrato_id') && ($c = \App\Models\Contrato::find($request->integer('contrato_id')))) {
+            $consulta->whereIn('equipos.id', app(\App\Services\ContratoService::class)->equiposDe($c)->pluck('id'));
+        }
+    }
+
     protected array $orden = [['codigo', 'asc']];
 
     protected array $padres = ['edificio' => 'edificio'];

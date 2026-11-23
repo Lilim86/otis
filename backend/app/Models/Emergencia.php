@@ -21,12 +21,30 @@ class Emergencia extends Auditable
         'criticidad',
         'personas_atrapadas',
         'fecha_llegada',
+        'prioridad',
+        'objetivo_horas',
     ];
+
+    /** Una sola escala: si llega la criticidad sin prioridad, la prioridad P1..P4 (y su tiempo objetivo) la sigue. */
+    protected static function booted(): void
+    {
+        static::saving(function (self $e) {
+            if ($e->criticidad && (! $e->prioridad || $e->isDirty('criticidad'))) {
+                $p = \App\Services\Ingenieria\PrioridadFallasService::prioridadDe($e->criticidad);
+                if ($p) {
+                    $e->prioridad = $p;
+                    $e->objetivo_horas = \App\Services\Ingenieria\PrioridadFallasService::objetivoHoras($p);
+                }
+            }
+        });
+    }
 
     protected function casts(): array
     {
         return [
             'personas_atrapadas' => 'boolean',
+            'objetivo_horas' => 'integer',
+            'alerta_supervisor_en' => 'datetime',
             'confianza_sugerencia' => 'float',
             'fecha_asignacion' => 'datetime',
             'fecha_llegada' => 'datetime',
@@ -82,5 +100,26 @@ class Emergencia extends Auditable
     public function ordenes()
     {
         return $this->hasMany(OrdenMantenimiento::class, 'emergencia_id');
+    }
+
+    /** Minutos esperando técnico (solo mientras no tiene uno asignado). */
+    public function minutosEsperando(): ?int
+    {
+        return $this->tecnico_id || ! $this->created_at ? null : (int) $this->created_at->diffInMinutes(now());
+    }
+
+    /** Minutos en atención (desde que se le asignó técnico). */
+    public function minutosEnAtencion(): ?int
+    {
+        return $this->tecnico_id && $this->fecha_asignacion ? (int) $this->fecha_asignacion->diffInMinutes(now()) : null;
+    }
+
+    /** Alerta: sin técnico y ya pasó la mitad (o más) de su tiempo objetivo. */
+    public function enAlerta(): bool
+    {
+        $esperando = $this->minutosEsperando();
+
+        return in_array($this->situacion, self::ABIERTAS, true) && $esperando !== null && $this->objetivo_horas
+            && $esperando >= $this->objetivo_horas * 60 * (float) config('sofia.despacho.alerta_fraccion', 0.5);
     }
 }

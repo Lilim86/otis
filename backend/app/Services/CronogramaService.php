@@ -75,14 +75,20 @@ class CronogramaService
             $numero = (int) VisitaMantenimiento::where('contrato_id', $contrato->id)->where('tipo', 'PREVENTIVO')->max('nro_visita');
             $ultimaRealizada = VisitaMantenimiento::where('contrato_id', $contrato->id)->where('tipo', 'PREVENTIVO')->max('fecha_programada');
 
+            // Una visita preventiva por cada equipo que cubre el contrato (si no tiene equipos cargados, una por fecha).
+            $equipos = app(ContratoService::class)->equiposDe($contrato);
             foreach ($this->fechas($contrato, $intervalo) as $fecha) {
                 if ($ultimaRealizada && $fecha->lte(Carbon::parse($ultimaRealizada))) {
                     continue;
                 }
-                VisitaMantenimiento::create([
-                    'contrato_id' => $contrato->id, 'nro_visita' => ++$numero, 'tipo' => 'PREVENTIVO',
-                    'fecha_programada' => $fecha->toDateString(), 'descripcion' => 'Mantenimiento preventivo programado',
-                ]);
+                $numero++;
+                foreach ($equipos->isEmpty() ? [null] : $equipos as $equipo) {
+                    VisitaMantenimiento::create([
+                        'contrato_id' => $contrato->id, 'nro_visita' => $numero, 'tipo' => 'PREVENTIVO', 'equipo_id' => $equipo?->id,
+                        'fecha_programada' => $fecha->toDateString(),
+                        'descripcion' => 'Mantenimiento preventivo programado'.($equipo ? " – {$equipo->codigo}" : ''),
+                    ]);
+                }
             }
 
             return VisitaMantenimiento::where('contrato_id', $contrato->id)->where('tipo', 'PREVENTIVO')->orderBy('fecha_programada')->get();

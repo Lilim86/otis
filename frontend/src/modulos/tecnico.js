@@ -15,6 +15,15 @@ export const COMPONENTE = {
   PUERTAS: 'Puertas', MOTOR_TRACCION: 'Motor y tracción', FRENOS: 'Frenos', CONTROL_ELECTRONICO: 'Control electrónico',
   CABLES_POLEAS: 'Cables y poleas', BOTONERA_SENALIZACION: 'Botonera y señalización', NIVELACION: 'Nivelación', OTRO: 'Otro',
 }
+// Clasificador único: prioridad P1..P4 (P1 = Crítica … P4 = Baja) con su tiempo objetivo.
+export const PRIORIDAD = {
+  P1: { texto: 'P1 · Crítica', tono: 'rojo' },
+  P2: { texto: 'P2 · Alta', tono: 'naranja' },
+  P3: { texto: 'P3 · Media', tono: 'amarillo' },
+  P4: { texto: 'P4 · Baja', tono: 'gris' },
+}
+export const textoPrioridad = (e) => (e?.prioridad ? `${PRIORIDAD[e.prioridad]?.texto ?? e.prioridad}${e.objetivo_horas ? ` · atender en ${e.objetivo_horas} h` : ''}` : '—')
+
 /** "Sugerido: CRÍTICA · Componente: Puertas · Repuesto: X · Confianza 80 % (reglas)" */
 export function textoSugerencia(e) {
   if (!e?.criticidad_sugerida) return 'Sin sugerencia'
@@ -36,21 +45,26 @@ export const tecnico = [
     columnas: [
       { clave: 'created_at', etiqueta: 'Reportada', valor: (f) => (f.created_at ? new Date(f.created_at).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' }) : '—') },
       { clave: 'equipo', etiqueta: 'Equipo', valor: (f) => (f.equipo ? `${f.equipo.codigo} · ${f.equipo.edificio?.denominacion ?? 'sin edificio'}` : '—') },
-      { clave: 'criticidad', etiqueta: 'Criticidad', valor: (f) => `${CRITICIDAD[f.criticidad]?.texto ?? f.gravedad ?? '—'}${f.personas_atrapadas ? ' · ¡atrapados!' : ''}` },
+      { clave: 'prioridad', etiqueta: 'Prioridad', valor: (f) => `${textoPrioridad(f)}${f.personas_atrapadas ? ' · ¡atrapados!' : ''}` },
       { clave: 'componente_sugerido', etiqueta: 'Componente probable', valor: (f) => COMPONENTE[f.componente_sugerido] ?? '—' },
       { clave: 'descripcion_fallo', etiqueta: 'Falla' },
       { clave: 'situacion', etiqueta: 'Situación' },
-      { clave: 'tecnico', etiqueta: 'Técnico', valor: (f) => (f.tecnico ? `${f.tecnico.apellidos} ${f.tecnico.nombres}` : 'Sin asignar') },
+      { clave: 'tecnico', etiqueta: 'Técnico', valor: (f) => (f.tecnico ? `${f.tecnico.nombres} ${f.tecnico.apellidos}` : 'Sin asignar') },
+      { clave: 'visita', etiqueta: 'Visita', valor: (f) => (f.visita_id ? `#${f.visita_id}` : 'Sin contrato vigente') },
     ],
     filtros: [
-      { clave: 'criticidad', etiqueta: 'Criticidad', catalogo: 'criticidades' },
+      { clave: 'prioridad', etiqueta: 'Prioridad', opciones: Object.entries(PRIORIDAD).map(([valor, p]) => ({ valor, texto: p.texto })) },
       { clave: 'situacion', etiqueta: 'Situación', catalogo: 'situaciones_emergencia' },
     ],
     // Después de guardar se muestra lo que sugirió el clasificador; la criticidad se puede corregir editando.
     tarjetaTrasGuardar: (e) => ({
-      titulo: `Emergencia registrada como ${CRITICIDAD[e.criticidad]?.texto ?? e.criticidad}${e.personas_atrapadas ? ' · hay personas atrapadas' : ''}`,
-      lineas: [textoSugerencia(e), e.tecnico_id ? '' : 'Asígnale un técnico desde la «Bandeja de emergencias».'].filter(Boolean),
-      tono: CRITICIDAD[e.criticidad]?.tono,
+      titulo: `Emergencia ${textoPrioridad(e)}${e.personas_atrapadas ? ' · hay personas atrapadas' : ''}`,
+      lineas: [
+        textoSugerencia(e),
+        e.visita_id ? `Visita correctiva #${e.visita_id} creada en el cronograma.` : (e.aviso ?? 'Sin contrato vigente: quedó registrada sin visita.'),
+        e.tecnico ? `Técnico asignado automáticamente: ${e.tecnico.nombres} ${e.tecnico.apellidos}.` : 'Sin técnico todavía: asígnalo desde la «Bandeja de emergencias».',
+      ].filter(Boolean),
+      tono: PRIORIDAD[e.prioridad]?.tono ?? CRITICIDAD[e.criticidad]?.tono,
     }),
     secciones: [
       {
@@ -66,7 +80,7 @@ export const tecnico = [
           { clave: 'personas_atrapadas', etiqueta: 'Personas atrapadas', tipo: 'casilla', alerta: true, ayuda: 'si hay gente adentro, siempre es crítica' },
           { clave: 'descripcion_fallo', etiqueta: 'Qué pasa (como lo cuenta el cliente)', tipo: 'textarea', requerido: true },
           {
-            clave: 'criticidad', etiqueta: 'Criticidad (vacía = la sugiere el sistema)', tipo: 'select',
+            clave: 'criticidad', etiqueta: 'Prioridad (vacía = la calcula el sistema; Crítica = P1 … Baja = P4)', tipo: 'select',
             opciones: Object.entries(CRITICIDAD).map(([valor, c]) => ({ valor, texto: c.texto })),
           },
           { clave: 'situacion', etiqueta: 'Situación', tipo: 'select', catalogo: 'situaciones_emergencia', defecto: 'Reportado' },
@@ -130,15 +144,19 @@ export const tecnico = [
       { clave: 'contrato', etiqueta: 'Cliente', valor: (f) => f.contrato?.empresa?.denominacion ?? `#${f.contrato_id}` },
       { clave: 'edificio', etiqueta: 'Edificio', valor: (f) => f.contrato?.edificio?.denominacion ?? '—' },
       { clave: 'tipo', etiqueta: 'Tipo', valor: (f) => `${sustantivo[f.tipo] ?? f.tipo}${f.nro_visita ? ` #${f.nro_visita}` : ''}` },
+      { clave: 'equipo', etiqueta: 'Equipo', valor: (f) => f.equipo?.codigo ?? '—' },
+      { clave: 'tecnico', etiqueta: 'Técnico', valor: (f) => (f.tecnico ? `${f.tecnico.nombres} ${f.tecnico.apellidos}` : 'Sin asignar') },
       { clave: 'fecha_programada', etiqueta: 'Programada', valor: (f) => fecha(f.fecha_programada) },
       { clave: 'fecha_realizada', etiqueta: 'Realizada', valor: (f) => fecha(f.fecha_realizada) },
       { clave: 'situacion', etiqueta: 'Situación', catalogo: 'situaciones_visita' },
-      { clave: 'prioridad', etiqueta: 'Prioridad', valor: (f) => f.prioridad ?? '—' },
+      { clave: 'prioridad', etiqueta: 'Prioridad', valor: (f) => (f.prioridad ? PRIORIDAD[f.prioridad]?.texto ?? f.prioridad : f.tipo === 'PREVENTIVO' ? 'Programada' : '—') },
       { clave: 'calificacion', etiqueta: 'Nota del cliente', valor: (f) => (f.calificacion ? `${f.calificacion} / 5` : '—') },
     ],
     filtros: [
       { clave: 'situacion', etiqueta: 'Situación', catalogo: 'situaciones_visita' },
       { clave: 'tipo', etiqueta: 'Tipo', catalogo: 'tipos_visita' },
+      // Reglas únicas: «próximas» = pendientes de hoy en adelante; «atrasadas» = programadas/reprogramadas con fecha pasada.
+      { clave: 'vista', etiqueta: 'Mostrar', opciones: [{ valor: 'proximas', texto: 'Próximas' }, { valor: 'atrasadas', texto: 'Atrasadas' }] },
     ],
     secciones: [
       {
@@ -149,6 +167,8 @@ export const tecnico = [
             clave: 'tipo', etiqueta: 'Tipo', tipo: 'select', defecto: 'PREVENTIVO',
             opciones: [{ valor: 'PREVENTIVO', texto: 'Preventivo' }, { valor: 'CORRECTIVO', texto: 'Correctivo' }],
           },
+          // Obligatorio en las correctivas: qué ascensor falló (de los que cubre el contrato).
+          { clave: 'equipo_id', etiqueta: 'Equipo (obligatorio en correctivas)', tipo: 'select', remoto: { servicio: 'equiposSofia', depende: 'contrato_id', texto: (e) => [e.codigo, e.descripcion].filter(Boolean).join(' · ') } },
           { clave: 'fecha_programada', etiqueta: 'Fecha programada', tipo: 'fecha', requerido: true },
           { clave: 'situacion', etiqueta: 'Situación', tipo: 'select', catalogo: 'situaciones_visita', defecto: 'PROGRAMADA' },
           { clave: 'tecnico_id', etiqueta: 'Técnico', tipo: 'select', remoto: { servicio: 'personal', params: { tecnicos: 1 }, texto: (p) => `${p.nombres} ${p.apellidos}` } },

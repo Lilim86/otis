@@ -30,7 +30,10 @@ class TableroTecnicosService
         ];
         $abiertas = $visitas->whereIn('situacion', self::ABIERTAS);
 
-        $tecnicos = $this->tecnicos()->map(function (Personal $t) use ($visitas, $abiertas, $fila) {
+        $atrasadas = VisitaMantenimiento::atrasadas()->whereHas('contrato', fn ($q) => $q->where('estado_registro', 'APR'))
+            ->selectRaw('COALESCE(tecnico_id, 0) AS tecnico, COUNT(*) AS n')->groupBy('tecnico')->pluck('n', 'tecnico')->map(fn ($n) => (int) $n);
+
+        $tecnicos = $this->tecnicos()->map(function (Personal $t) use ($visitas, $abiertas, $fila, $atrasadas) {
             $propias = $visitas->where('tecnico_id', $t->id);
             $enCurso = $propias->firstWhere('situacion', 'EN_CURSO');
 
@@ -40,7 +43,8 @@ class TableroTecnicosService
                 'en_curso' => $enCurso ? $fila($enCurso) : null,
                 'hoy' => $abiertas->where('tecnico_id', $t->id)->filter(fn ($v) => $v->fecha_programada->isToday())->count(),
                 'pendientes' => $abiertas->where('tecnico_id', $t->id)->count(),
-                'atrasadas' => $abiertas->where('tecnico_id', $t->id)->filter(fn ($v) => $v->fecha_programada->isPast() && ! $v->fecha_programada->isToday())->count(),
+                // Regla única de «atrasada» (no depende del rango de fechas que se esté mirando).
+                'atrasadas' => $atrasadas[$t->id] ?? 0,
                 'realizadas' => $propias->where('situacion', 'REALIZADA')->count(),
                 'proximas' => $abiertas->where('tecnico_id', $t->id)->take(5)->map($fila)->values(),
             ];
@@ -52,7 +56,7 @@ class TableroTecnicosService
                 'visitas' => $visitas->count(), 'realizadas' => $visitas->where('situacion', 'REALIZADA')->count(),
                 'en_curso' => $visitas->where('situacion', 'EN_CURSO')->count(),
                 'sin_tecnico' => $abiertas->whereNull('tecnico_id')->count(),
-                'atrasadas' => $abiertas->filter(fn ($v) => $v->fecha_programada->isPast() && ! $v->fecha_programada->isToday())->count(),
+                'atrasadas' => $atrasadas->sum(),
             ],
             'tecnicos' => $tecnicos,
             'sin_tecnico' => $abiertas->whereNull('tecnico_id')->take(100)->map($fila)->values(),

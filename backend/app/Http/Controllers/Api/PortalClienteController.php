@@ -50,7 +50,9 @@ class PortalClienteController extends Controller
         $edificios = $contratos->pluck('edificio_id')->merge(Edificio::where('empresa_id', $empresa->id)->pluck('id'))->unique();
 
         $visitas = VisitaMantenimiento::with('contrato.edificio')->whereIn('contrato_id', $ids);
-        $proxima = (clone $visitas)->whereIn('situacion', ['PROGRAMADA', 'SOLICITADA', 'REPROGRAMADA'])->whereDate('fecha_programada', '>=', today())->orderBy('fecha_programada')->first();
+        // Reglas únicas de «próxima» y «atrasada» (las mismas del panel y del cronograma).
+        $proxima = (clone $visitas)->proximas()->first();
+        $atrasada = (clone $visitas)->atrasadas()->orderBy('fecha_programada')->first();
         $ultima = (clone $visitas)->where('situacion', 'REALIZADA')->orderByDesc('fecha_realizada')->first();
 
         $cuotas = $this->cuotasConSaldo($request)->where('saldo', '>', 0);
@@ -63,6 +65,8 @@ class PortalClienteController extends Controller
             'equipos' => Equipo::whereIn('edificio_id', $edificios)->count(),
             'proxima_visita' => $proxima ? $this->visita($proxima) + ['dias' => (int) today()->diffInDays($proxima->fecha_programada, false)] : null,
             'ultima_visita' => $ultima ? $this->visita($ultima) : null,
+            'visitas_atrasadas' => (clone $visitas)->atrasadas()->count(),
+            'visita_atrasada' => $atrasada ? $this->visita($atrasada) + ['dias' => (int) $atrasada->fecha_programada->diffInDays(today())] : null,
             'visitas_realizadas' => (clone $visitas)->where('situacion', 'REALIZADA')->count(),
             'solicitudes_abiertas' => (clone $visitas)->where('situacion', 'SOLICITADA')->count(),
             'calificacion_promedio' => $notas ? round((float) $notas, 1) : null,
@@ -82,7 +86,7 @@ class PortalClienteController extends Controller
 
         $filas = $this->contratos($request)->with(['edificio', 'visitas'])->orderByDesc('fecha_inicio')->get()->map(function (Contrato $c) use ($ubicacion, $cobrado) {
             $visitas = $c->visitas->where('tipo', 'PREVENTIVO');
-            $proxima = $visitas->whereIn('situacion', ['PROGRAMADA', 'REPROGRAMADA'])->where('fecha_programada', '>=', today())->sortBy('fecha_programada')->first();
+            $proxima = $visitas->whereIn('situacion', VisitaMantenimiento::PENDIENTES)->filter(fn ($v) => $v->fecha_programada->gte(today()))->sortBy('fecha_programada')->first();
 
             return [
                 'id' => $c->id, 'codigo' => $c->codigo_contrato ?? "#{$c->id}",
@@ -93,6 +97,9 @@ class PortalClienteController extends Controller
                 'saldo_bs' => round((float) $c->monto_total - (float) ($cobrado[$c->id] ?? 0), 2),
                 'visitas_programadas' => $visitas->count(), 'visitas_realizadas' => $visitas->where('situacion', 'REALIZADA')->count(),
                 'proxima_visita' => $proxima?->fecha_programada?->toDateString(),
+                'visitas_atrasadas' => $visitas->filter(fn ($v) => $v->esAtrasada())->count(),
+                // Ascensores que cubre el contrato (para elegir cuál falla al reportar).
+                'equipos' => app(\App\Services\ContratoService::class)->equiposDe($c)->map(fn ($e) => ['id' => $e->id, 'codigo' => $e->codigo, 'descripcion' => $e->descripcion])->values(),
             ];
         })->values();
 
@@ -124,6 +131,7 @@ class PortalClienteController extends Controller
             'id' => $v->id, 'contrato_id' => $v->contrato_id, 'contrato' => $v->contrato?->codigo_contrato ?? "#{$v->contrato_id}",
             'edificio' => $v->contrato?->edificio?->denominacion, 'tipo' => $v->tipo, 'nro_visita' => $v->nro_visita,
             'fecha_programada' => $v->fecha_programada?->toDateString(), 'fecha_realizada' => $v->fecha_realizada?->toDateString(),
+            'equipo' => $v->equipo ? ['id' => $v->equipo->id, 'codigo' => $v->equipo->codigo] : null,
             'situacion' => $v->situacion, 'tecnico' => $v->tecnico ? trim("{$v->tecnico->nombres} {$v->tecnico->apellidos}") : null,
             'descripcion' => $v->descripcion, 'informe' => $v->informe, 'calificacion' => $v->calificacion, 'comentario_cliente' => $v->comentario_cliente,
             'firmada' => $v->firma_cliente !== null, 'firmado_por' => $v->firmado_por,
@@ -155,10 +163,11 @@ class PortalClienteController extends Controller
      * El cliente pide una visita correctiva (falla, ruido, ascensor detenido…). El sistema la clasifica
      * por gravedad (P1..P4), le fija el plazo de atención y, si es urgente, le asigna el técnico más cercano.
      */
-    public function solicitar(Request $request, PrioridadFallasService $triage): JsonResponse
+    public function solicitar(Request $request, PrioridadFallasService $triage, \App\Contracts\ClasificadorEmergencias $clasificador): JsonResponse
     {
         $d = $request->validate([
             'contrato_id' => ['required', 'integer'],
+            'equipo_id' => ['required', 'integer'],
             'descripcion' => ['required', 'string', 'min:10', 'max:1000'],
             'urgente' => ['nullable', 'boolean'],
             'fecha_deseada' => ['nullable', 'date', 'after_or_equal:today'],
@@ -169,11 +178,21 @@ class PortalClienteController extends Controller
         $motivo = app(\App\Services\ContratoService::class)->bloqueo($contrato->load(['edificio', 'empresa']));
         abort_if($motivo !== null, 422, (string) $motivo);
 
-        $clase = $triage->clasificar($d['descripcion'], (bool) ($d['urgente'] ?? false));
+        // El equipo que falla tiene que estar cubierto por ese contrato.
+        $equipo = app(\App\Services\ContratoService::class)->equiposDe($contrato)->firstWhere('id', (int) $d['equipo_id']);
+        if (! $equipo) {
+            return response()->json(['message' => 'Elige un ascensor de ese contrato.', 'errors' => ['equipo_id' => ['Elige un ascensor de ese contrato.']]], 422);
+        }
+
+        // Clasificador único (el mismo de Emergencias y la Bandeja). «Urgente» sube al menos a P2.
+        $s = $clasificador->clasificar($d['descripcion'], $equipo);
+        $prioridad = ($d['urgente'] ?? false) && in_array($s['prioridad'], ['P3', 'P4'], true) ? 'P2' : $s['prioridad'];
+        $clase = ['prioridad' => $prioridad, 'nombre' => ['P1' => 'Crítica', 'P2' => 'Alta', 'P3' => 'Media', 'P4' => 'Baja'][$prioridad],
+            'palabras' => $s['senales'] ?? [], 'objetivo_horas' => PrioridadFallasService::objetivoHoras($prioridad)];
         $fecha = $triage->fechaAtencion($clase['prioridad'], $d['fecha_deseada'] ?? null);
 
         $visita = VisitaMantenimiento::create([
-            'contrato_id' => $contrato->id, 'tipo' => 'CORRECTIVO', 'situacion' => 'SOLICITADA', 'fecha_programada' => $fecha->toDateString(),
+            'contrato_id' => $contrato->id, 'equipo_id' => $equipo->id, 'tipo' => 'CORRECTIVO', 'situacion' => 'SOLICITADA', 'fecha_programada' => $fecha->toDateString(),
             'descripcion' => (($d['urgente'] ?? false) ? '[URGENTE] ' : '').$d['descripcion'], 'solicitada_por' => $request->user()->id,
             'prioridad' => $clase['prioridad'], 'objetivo_respuesta_en' => now()->addHours($clase['objetivo_horas']),
             'motivo_prioridad' => $clase['palabras'] ? 'Detectado: '.implode(', ', $clase['palabras']) : 'Sin señales de gravedad',

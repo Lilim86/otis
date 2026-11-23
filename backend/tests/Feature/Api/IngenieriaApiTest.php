@@ -104,11 +104,12 @@ class IngenieriaApiTest extends TestCase
         $cliente->assignRole('Cliente');
         Sanctum::actingAs($cliente);
 
-        $r = $this->postJson('/api/portal/mantenimientos/solicitar', ['contrato_id' => $contrato->id, 'descripcion' => 'Hay personas atrapadas entre pisos'])->assertCreated();
+        $equipo = \App\Models\Equipo::create(['codigo' => 'ASC-P', 'descripcion' => 'Ascensor', 'edificio_id' => $contrato->edificio_id]);
+        $r = $this->postJson('/api/portal/mantenimientos/solicitar', ['contrato_id' => $contrato->id, 'equipo_id' => $equipo->id, 'descripcion' => 'Hay personas atrapadas entre pisos'])->assertCreated();
         $r->assertJsonPath('data.prioridad', 'P1')->assertJsonPath('data.clasificacion.objetivo_horas', 2)->assertJsonPath('data.fecha_programada', today()->toDateString());
         $this->assertSame($this->tecnico->id, VisitaMantenimiento::find($r->json('data.id'))->tecnico_id);
 
-        $leve = $this->postJson('/api/portal/mantenimientos/solicitar', ['contrato_id' => $contrato->id, 'descripcion' => 'La luz de la cabina parpadea a veces'])->assertCreated();
+        $leve = $this->postJson('/api/portal/mantenimientos/solicitar', ['contrato_id' => $contrato->id, 'equipo_id' => $equipo->id, 'descripcion' => 'La luz de la cabina parpadea a veces'])->assertCreated();
         $this->assertNull(VisitaMantenimiento::find($leve->json('data.id'))->tecnico_id);
     }
 

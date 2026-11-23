@@ -20,20 +20,14 @@ return [
         'timeout' => (int) env('DESPACHO_MODELO_TIMEOUT', 5),
     ],
 
-    // De la más grave a la más leve: si una descripción cae en varias, gana la más grave.
-    'criticidad' => [
-        'CRITICA' => ['atrapad', 'atrapamiento', 'encerrad', 'no abre con gente', 'gente adentro', 'personas adentro', 'nino adentro', 'humo', 'fuego', 'incendio', 'olor a quemado', 'caida libre', 'cayo', 'chispa', 'electrocut', 'herid', 'puerta abierta sin cabina'],
-        'ALTA' => ['no funciona', 'parado', 'detenido', 'no arranca', 'no responde', 'fuera de servicio', 'apagado', 'no se mueve', 'bloquead', 'trabad', 'sin energia'],
-        'MEDIA' => ['ruido', 'golpe', 'lento', 'desnivel', 'vibra', 'se detiene solo', 'salta', 'brusco', 'tarda', 'no nivela', 'chirrid', 'sacude', 'demora'],
-        'BAJA' => ['luz', 'boton', 'pantalla', 'rayado', 'display', 'foco', 'espejo', 'limpieza', 'musica', 'ventilador', 'piso del ascensor', 'estetic'],
-    ],
-
+    // La prioridad (P1..P4 = CRITICA..BAJA) la da el triage único: App\Services\Ingenieria\PrioridadFallasService.
+    // Aquí solo quedan las palabras que indican el COMPONENTE probable.
     'componentes' => [
-        'PUERTAS' => ['puerta', 'cierre', 'no abre', 'no cierra', 'patin', 'operador de puerta', 'sensor de puerta', 'cortina'],
+        'PUERTAS' => ['puerta', 'cierre', 'no abre', 'no cierra', 'patin', 'operador de puerta', 'sensor de puerta', 'cortina', 'atasc', 'trab', 'encerrad', 'atrapad'],
         'FRENOS' => ['freno', 'frena', 'zapata'],
-        'MOTOR_TRACCION' => ['motor', 'traccion', 'reductor', 'maquina', 'no arranca'],
+        'MOTOR_TRACCION' => ['motor', 'traccion', 'reductor', 'maquina', 'no arranca', 'olor a quemado', 'quemado', 'humo'],
         'CONTROL_ELECTRONICO' => ['tarjeta', 'placa', 'error', 'codigo', 'tablero', 'variador', 'controlador', 'falla electrica', 'fusible'],
-        'CABLES_POLEAS' => ['cable', 'polea', 'guaya', 'tension', 'contrapeso'],
+        'CABLES_POLEAS' => ['cable', 'polea', 'guaya', 'tension', 'contrapeso', 'chirr', 'guia'],
         'BOTONERA_SENALIZACION' => ['boton', 'botonera', 'display', 'pantalla', 'indicador', 'luz', 'foco', 'intercomunicador', 'alarma'],
         'NIVELACION' => ['desnivel', 'nivela', 'nivel', 'escalon', 'no para en el piso'],
     ],

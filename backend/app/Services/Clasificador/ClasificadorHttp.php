@@ -4,6 +4,7 @@ namespace App\Services\Clasificador;
 
 use App\Contracts\ClasificadorEmergencias;
 use App\Models\Equipo;
+use App\Services\Ingenieria\PrioridadFallasService;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -37,13 +38,18 @@ class ClasificadorHttp implements ClasificadorEmergencias
                     'equipo' => $equipo ? ['id' => $equipo->id, 'codigo' => $equipo->codigo, 'marca' => $equipo->marca, 'modelo' => $equipo->modelo, 'paradas' => $equipo->paradas, 'edificio_id' => $equipo->edificio_id] : null,
                 ])->throw()->json();
 
-            $criticidad = $personasAtrapadas ? 'CRITICA' : ($r['criticidad'] ?? null);
+            // El modelo puede responder la prioridad (P1..P4) o la criticidad: son la misma escala.
+            $prioridad = $personasAtrapadas ? 'P1' : ($r['prioridad'] ?? PrioridadFallasService::prioridadDe($r['criticidad'] ?? null));
+            $criticidad = PrioridadFallasService::criticidadDe($prioridad);
             $componente = $r['componente'] ?? null;
             if (! array_key_exists((string) $criticidad, config('sofia.criticidades')) || ! array_key_exists((string) $componente, config('sofia.componentes'))) {
                 throw new \UnexpectedValueException('Respuesta del modelo con criticidad o componente desconocidos.');
             }
 
             return [
+                'prioridad' => $prioridad,
+                'objetivo_horas' => PrioridadFallasService::objetivoHoras($prioridad),
+                'senales' => array_values((array) ($r['senales'] ?? [])),
                 'criticidad' => $criticidad,
                 'componente' => $componente,
                 'repuesto_id' => $componente === 'OTRO' ? null : ClasificadorPorReglas::insumoMasUsado($componente),
