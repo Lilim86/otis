@@ -12,6 +12,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Revisión integral – Fase 2 («el contrato manda») sobre los datos demo:
  *  - Cada edificio sin contactos recibe un contacto técnico y uno de cobranza (personas INVENTADAS, documento DEMO-CT-…).
+ *  - GREEN TOWER (edificio de Cliente Demo) se reactiva si quedó anulado.
  *  - Los contratos demo en REG se aprueban con ContratoService (valida edificio, cliente, equipos y cuotas; como ya
  *    tienen cuotas y visitas, no se duplican). Los que no se pueden aprobar se informan con el motivo.
  * Es repetible. Ejecutar: php artisan db:seed --class=ContratosDemoSeeder
@@ -40,6 +41,11 @@ class ContratosDemoSeeder extends Seeder
             }
         }
         $this->command?->info("Contactos demo: {$n} edificios recibieron contacto técnico y de cobranza.");
+
+        // GREEN TOWER es el edificio de Cliente Demo: si quedó anulado en las pruebas, se reactiva (solo datos demo).
+        Edificio::where('codigo_edificio', 'DEMO-01')->where('estado_registro', 'ANL')->get()
+            ->each(fn (Edificio $e) => $e->forceFill(['estado_registro' => 'APR', 'estado' => true])->saveQuietly())
+            ->each(fn (Edificio $e) => $this->command?->info("Edificio {$e->denominacion} reactivado (demo de Cliente Demo)."));
 
         $servicio = app(ContratoService::class);
         foreach (Contrato::where('estado_registro', 'REG')->orderBy('id')->get() as $c) {
