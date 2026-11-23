@@ -50,7 +50,7 @@ export const almacenesModulos = [
           { clave: 'codigo', etiqueta: 'Código', requerido: true },
           { clave: 'nombre', etiqueta: 'Nombre', requerido: true },
           { clave: 'tipo_almacen', etiqueta: 'Tipo', tipo: 'select', catalogo: 'tipos_almacen', requerido: true },
-          regional,
+          { ...regional, requerido: true },
         ],
       },
     ],

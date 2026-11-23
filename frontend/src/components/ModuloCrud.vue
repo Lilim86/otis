@@ -190,9 +190,20 @@ async function abrir(fila = null) {
 
 // `texto` puede ser un campo o una función; varias filas con el mismo valor se muestran una sola vez.
 function opcionesRemotas(campo) {
-  const { valor = 'id', texto } = campo.remoto
-  const lista = (opciones[campo.clave] ?? []).map((o) => ({ valor: o[valor], texto: typeof texto === 'function' ? texto(o) : o[texto] }))
+  const { valor = 'id', texto, grupo } = campo.remoto
+  const lista = (opciones[campo.clave] ?? []).map((o) => ({ valor: o[valor], texto: typeof texto === 'function' ? texto(o) : o[texto], grupo: grupo ? grupo(o) : null }))
   return [...new Map(lista.map((o) => [o.valor, o])).values()]
+}
+
+// Opciones agrupadas (optgroup) cuando el campo remoto define `grupo`; los grupos se ordenan por nombre.
+function gruposDe(campo) {
+  const grupos = new Map()
+  for (const o of opcionesDe(campo)) {
+    const g = o.grupo ?? 'Sin grupo'
+    if (!grupos.has(g)) grupos.set(g, [])
+    grupos.get(g).push(o)
+  }
+  return [...grupos.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([nombre, opciones]) => ({ nombre, opciones }))
 }
 
 const opcionesDe = (campo) =>
@@ -384,7 +395,14 @@ const tipoInput = (campo) => ({ email: 'email', fecha: 'date', fechahora: 'datet
                 @change="alCambiar(campo)"
               >
                 <option value="">— Elegir —</option>
-                <option v-for="o in opcionesDe(campo)" :key="o.valor" :value="o.valor">{{ o.texto }}</option>
+                <template v-if="campo.remoto?.grupo">
+                  <optgroup v-for="g in gruposDe(campo)" :key="g.nombre" :label="g.nombre">
+                    <option v-for="o in g.opciones" :key="o.valor" :value="o.valor">{{ o.texto }}</option>
+                  </optgroup>
+                </template>
+                <template v-else>
+                  <option v-for="o in opcionesDe(campo)" :key="o.valor" :value="o.valor">{{ o.texto }}</option>
+                </template>
               </select>
               <textarea v-else-if="campo.tipo === 'textarea'" v-model="form[campo.clave]" rows="3" class="mt-1 w-full rounded border border-slate-300 px-3 py-2 focus:border-oro-500 focus:outline-none" />
               <input v-else v-model="form[campo.clave]" :type="tipoInput(campo)" :step="campo.tipo === 'numero' ? 'any' : undefined" class="mt-1 w-full rounded border border-slate-300 px-3 py-2 focus:border-oro-500 focus:outline-none" />

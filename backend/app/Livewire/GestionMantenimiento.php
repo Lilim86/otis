@@ -3,7 +3,9 @@
 namespace App\Livewire;
 
 use App\Models\OrdenMantenimiento;
-use App\Models\Repuesto;
+use App\Models\Almacen;
+use App\Models\Equipo;
+use App\Models\Insumo;
 use App\Services\OrdenMantenimientoService;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
@@ -14,7 +16,11 @@ class GestionMantenimiento extends Component
 {
     public $ordenes;
 
-    public $lista_repuestos;
+    public $lista_insumos;
+
+    public $lista_almacenes;
+
+    public $lista_equipos;
 
     public $orden_id;
 
@@ -28,15 +34,21 @@ class GestionMantenimiento extends Component
 
     public $descripcion_trabajo;
 
-    public $repuesto_id;
+    public $insumo_id;
+
+    public $almacen_id;
+
+    public $equipo_id;
 
     public $cantidad_utilizada;
 
     public function render()
     {
-        // Traemos las órdenes y los repuestos que tengan stock disponible
-        $this->ordenes = OrdenMantenimiento::with('repuesto')->orderBy('fecha_programada', 'desc')->get();
-        $this->lista_repuestos = Repuesto::where('stock', '>', 0)->get();
+        // Modelo técnico único: equipos, insumos del kárdex y almacenes (los repuestos viejos son solo histórico).
+        $this->ordenes = OrdenMantenimiento::with(['insumo', 'repuesto', 'equipo.edificio'])->orderBy('fecha_programada', 'desc')->get();
+        $this->lista_insumos = Insumo::where('estado_registro', '!=', 'ANL')->where('tipo', '!=', 'SERVICIO')->orderBy('descripcion')->get();
+        $this->lista_almacenes = Almacen::where('estado', true)->orderBy('nombre')->get();
+        $this->lista_equipos = Equipo::with('edificio')->where('estado', true)->where('estado_registro', '!=', 'ANL')->orderBy('codigo')->get();
 
         return view('livewire.gestion-mantenimiento');
     }
@@ -45,24 +57,28 @@ class GestionMantenimiento extends Component
     {
         $this->validate([
             'codigo_orden' => 'required|string|unique:orden_mantenimientos,codigo_orden,'.$this->orden_id,
-            'equipo_ascensor' => 'required|string',
+            'equipo_id' => 'required|exists:equipos,id',
             'fecha_programada' => 'required|date',
             'descripcion_trabajo' => 'required|string',
 
             'cantidad_utilizada' => 'nullable|numeric|min:0',
-            'repuesto_id' => 'nullable|exists:repuestos,id',
-            'situacion' => 'required|in:Pendiente,En Proceso,Finalizado',
+            'insumo_id' => 'nullable|exists:insumos,id',
+            'almacen_id' => 'nullable|required_with:insumo_id|exists:almacenes,id',
+            // «Finalizado» solo con el botón (descuenta del almacén).
+            'situacion' => 'required|in:Pendiente,En Proceso',
         ]);
 
         OrdenMantenimiento::updateOrCreate(
             ['id' => $this->orden_id],
             [
                 'codigo_orden' => $this->codigo_orden,
-                'equipo_ascensor' => $this->equipo_ascensor,
+                'equipo_id' => $this->equipo_id,
+                'equipo_ascensor' => Equipo::find($this->equipo_id)?->codigo,
                 'fecha_programada' => $this->fecha_programada,
                 'situacion' => $this->situacion,
                 'descripcion_trabajo' => $this->descripcion_trabajo,
-                'repuesto_id' => $this->repuesto_id ?: null,
+                'insumo_id' => $this->insumo_id ?: null,
+                'almacen_id' => $this->almacen_id ?: null,
                 'cantidad_utilizada' => $this->cantidad_utilizada ?: 0,
             ]
         );
@@ -87,7 +103,7 @@ class GestionMantenimiento extends Component
 
     public function limpiarCampos()
     {
-        $this->reset(['orden_id', 'codigo_orden', 'equipo_ascensor', 'fecha_programada', 'descripcion_trabajo', 'repuesto_id', 'cantidad_utilizada']);
+        $this->reset(['orden_id', 'codigo_orden', 'equipo_ascensor', 'fecha_programada', 'descripcion_trabajo', 'insumo_id', 'almacen_id', 'equipo_id', 'cantidad_utilizada']);
         $this->situacion = 'Pendiente';
     }
 }

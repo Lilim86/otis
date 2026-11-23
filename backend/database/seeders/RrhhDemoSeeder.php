@@ -56,7 +56,9 @@ class RrhhDemoSeeder extends Seeder
         // Asistencia del mes pasado y del actual hasta ayer.
         $feriados = config('sofia.mantenimiento.feriados', []);
         $desde = today()->subMonthNoOverflow()->startOfMonth();
-        foreach ($personal as $p) {
+        // Todo el personal activo (también los técnicos que se cargan en otros seeders demo).
+        $activos = Personal::where('estado', true)->whereNull('fecha_retiro')->get();
+        foreach ($activos as $p) {
             for ($d = $desde->copy(); $d->lt(today()); $d->addDay()) {
                 if ($d->isWeekend() || in_array($d->format('m-d'), $feriados, true)) {
                     continue;
@@ -84,8 +86,14 @@ class RrhhDemoSeeder extends Seeder
         }
 
         $periodo = today()->subMonthNoOverflow()->format('Y-m');
+        // Una planilla aprobada no se rehace aquí: RRHH debe anularla y generarla de nuevo.
+        if (\App\Models\Planilla::where('periodo', $periodo)->where('tipo', 'SUELDOS')->whereNull('regional_id')->where('estado_registro', 'APR')->exists()) {
+            $this->command?->warn("RRHH demo: {$activos->count()} trabajadores con asistencia. La planilla {$periodo} ya está aprobada y no se tocó.");
+
+            return;
+        }
         $planilla = $rrhh->generar($periodo);
 
-        $this->command?->info("RRHH demo: {$personal->count()} trabajadores con legajo y asistencia; planilla {$periodo} lista para revisar (Bs {$planilla->total_liquido_bs} líquido).");
+        $this->command?->info("RRHH demo: {$activos->count()} trabajadores con asistencia; planilla {$periodo} lista para revisar (Bs {$planilla->total_liquido_bs} líquido).");
     }
 }

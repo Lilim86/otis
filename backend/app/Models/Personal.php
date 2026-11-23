@@ -26,6 +26,36 @@ class Personal extends Auditable
         ];
     }
 
+    /**
+     * Regla única de técnico: personal activo, sin fecha de retiro, con cargo en config('sofia.cargos_tecnicos').
+     * Uso: Personal::tecnicos()->get().
+     */
+    public function scopeTecnicos($query)
+    {
+        return $query->where('estado', true)->whereNull('fecha_retiro')->whereIn('cargo_id', self::cargosTecnicos());
+    }
+
+    public function esTecnico(): bool
+    {
+        return (bool) $this->estado && ! $this->fecha_retiro && in_array((int) $this->cargo_id, self::cargosTecnicos(), true);
+    }
+
+    /** Ids de los cargos técnicos (los cargos son pocos: se comparan en PHP, sin depender de la base para las tildes). */
+    public static function cargosTecnicos(): array
+    {
+        $validos = array_map(fn ($c) => self::normalizarCargo($c), config('sofia.cargos_tecnicos', []));
+
+        return Cargo::query()->get(['id', 'nombre'])
+            ->filter(fn (Cargo $c) => in_array(self::normalizarCargo((string) $c->nombre), $validos, true))
+            ->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+    }
+
+    /** Mayúsculas y sin tildes: «Técnico» = «TECNICO». */
+    public static function normalizarCargo(string $cargo): string
+    {
+        return mb_strtoupper(trim(\Illuminate\Support\Str::ascii($cargo)));
+    }
+
     public function cargo()
     {
         return $this->belongsTo(Cargo::class, 'cargo_id');

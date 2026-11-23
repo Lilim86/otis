@@ -30,7 +30,7 @@ class AlmacenController extends CrudController
             'codigo' => ['required', 'string', 'max:20', $this->unico('almacenes', 'codigo', $registro)],
             'nombre' => ['required', 'string', 'max:255'],
             'tipo_almacen' => ['required', Rule::in(array_keys(config('sofia.tipos_almacen')))],
-            'regional_id' => ['nullable', $this->existe('departamentos')],
+            'regional_id' => ['required', $this->existe('departamentos')],
         ];
     }
 

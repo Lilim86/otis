@@ -40,7 +40,12 @@ class VisitaMantenimientoController extends CrudController
             'fecha_programada' => [...$presencia, 'date', fn ($a, $v, $fallar) => $this->validarAgenda($registro, $v, $fallar)],
             'fecha_realizada' => ['nullable', 'date', 'before_or_equal:today'],
             'situacion' => ['sometimes', Rule::in(array_keys(config('sofia.situaciones_visita')))],
-            'tecnico_id' => ['nullable', $this->existe('personal')],
+            'tecnico_id' => ['nullable', $this->existe('personal'), function ($a, $v, $fallar) use ($registro) {
+                // Regla única de técnico; una visita vieja puede conservar al técnico que ya tenía.
+                if ($v && (int) $v !== (int) $registro?->tecnico_id && ! Personal::with('cargo')->find($v)?->esTecnico()) {
+                    $fallar('Elige un técnico activo (personal con cargo técnico).');
+                }
+            }],
             'descripcion' => ['nullable', 'string', 'max:2000'],
             'informe' => ['nullable', 'string', 'max:4000'],
         ];

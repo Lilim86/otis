@@ -60,23 +60,51 @@ class DespachoDemoSeeder extends Seeder
 
     public function run(): void
     {
-        if (Emergencia::where('descripcion_fallo', 'like', '% (demo)')->exists()) {
-            $this->command?->info('El despacho demo ya estaba cargado.');
+        DB::transaction(function () {
+            mt_srand(2211);
+            // Los repuestos y su stock inicial se cargan siempre (aunque el resto del demo ya exista):
+            // así la sugerencia del despacho muestra el saldo real del kárdex y no «sin stock».
+            $repuestos = $this->repuestos();
+            if (Emergencia::where('descripcion_fallo', 'like', '% (demo)')->exists()) {
+                $this->command?->info('El despacho demo ya estaba cargado (repuestos con stock inicial verificados).');
 
-            return;
-        }
-        DB::transaction(fn () => $this->sembrar());
+                return;
+            }
+            $this->sembrar($repuestos);
+        });
     }
 
-    private function sembrar(): void
+    private function laPaz(): Departamento
     {
-        mt_srand(2211);
+        $pais = Pais::firstOrCreate(['codigo_iso' => 'BO'], ['nombre' => 'BOLIVIA']);
+
+        return Departamento::firstOrCreate(['pais_id' => $pais->id, 'nombre' => 'LA PAZ']);
+    }
+
+    /** Repuestos = insumos del almacén de repuestos, con su saldo inicial cargado en el kárdex (una sola vez). */
+    private function repuestos()
+    {
+        $almacen = Almacen::firstOrCreate(['codigo' => 'ALM-R-LPZ'], ['nombre' => 'ALMACEN DE REPUESTOS LA PAZ', 'tipo_almacen' => 'R', 'regional_id' => $this->laPaz()->id]);
+        $inventario = app(InventarioService::class);
+
+        return collect(self::REPUESTOS)->mapWithKeys(function ($r) use ($almacen, $inventario) {
+            $insumo = Insumo::firstOrCreate(['codigo' => $r[0]], ['descripcion' => $r[1], 'tipo' => 'REPUESTO', 'tipo_almacen' => 'R', 'precio_compra_bs' => mt_rand(80, 2500)]);
+            if ($r[2] > 0 && ! $insumo->movimientos()->where('motivo', 'INICIAL')->exists()) {
+                $inventario->registrar(['almacen_id' => $almacen->id, 'insumo_id' => $insumo->id, 'tipo' => 'INGRESO', 'cantidad' => $r[2], 'fecha' => today()->toDateString(), 'motivo' => 'INICIAL', 'referencia' => 'Stock inicial (demo)']);
+            }
+
+            return [$r[0] => $insumo];
+        })->put('_almacen', $almacen);
+    }
+
+    private function sembrar($repuestos): void
+    {
         $despacho = app(DespachoService::class);
         $ahora = now();
+        $almacen = $repuestos->pull('_almacen');
 
         // Geografía mínima de La Paz para ubicar edificios y técnicos.
-        $pais = Pais::firstOrCreate(['codigo_iso' => 'BO'], ['nombre' => 'BOLIVIA']);
-        $depto = Departamento::firstOrCreate(['pais_id' => $pais->id, 'nombre' => 'LA PAZ']);
+        $depto = $this->laPaz();
         $provincia = Provincia::firstOrCreate(['departamento_id' => $depto->id, 'nombre' => 'PEDRO DOMINGO MURILLO']);
         $municipio = Municipio::firstOrCreate(['provincia_id' => $provincia->id, 'nombre' => 'NUESTRA SEÑORA DE LA PAZ']);
         $zonas = collect(self::ZONAS)->unique()->mapWithKeys(fn ($z) => [$z => Zona::firstOrCreate(['municipio_id' => $municipio->id, 'nombre' => $z])]);
@@ -106,18 +134,6 @@ class DespachoDemoSeeder extends Seeder
         foreach (['DEMO-201' => 'CENTRO', 'DEMO-202' => 'IRPAVI', 'DEMO-203' => 'ACHUMANI'] as $ci => $zona) {
             Personal::where('ci', $ci)->whereNull('zona_base_id')->update(['zona_base_id' => $zonas[$zona]->id]);
         }
-
-        // Repuestos = insumos del almacén de repuestos, con su saldo inicial cargado en el kárdex.
-        $almacen = Almacen::firstOrCreate(['codigo' => 'ALM-R-LPZ'], ['nombre' => 'ALMACEN DE REPUESTOS LA PAZ', 'tipo_almacen' => 'R', 'regional_id' => $depto->id]);
-        $inventario = app(InventarioService::class);
-        $repuestos = collect(self::REPUESTOS)->mapWithKeys(function ($r) use ($almacen, $inventario) {
-            $insumo = Insumo::firstOrCreate(['codigo' => $r[0]], ['descripcion' => $r[1], 'tipo' => 'REPUESTO', 'tipo_almacen' => 'R', 'precio_compra_bs' => mt_rand(80, 2500)]);
-            if ($r[2] > 0 && ! $insumo->movimientos()->exists()) {
-                $inventario->registrar(['almacen_id' => $almacen->id, 'insumo_id' => $insumo->id, 'tipo' => 'INGRESO', 'cantidad' => $r[2], 'fecha' => today()->toDateString(), 'motivo' => 'INICIAL', 'referencia' => 'Stock inicial (demo)']);
-            }
-
-            return [$r[0] => $insumo];
-        });
 
         foreach (self::EMERGENCIAS as $n => [$edificio, $descripcion, $atrapados, $horas, $situacion, $corregida, $repuesto]) {
             $reportada = $ahora->copy()->subMinutes((int) ($horas * 60));

@@ -44,7 +44,7 @@ class IngenieriaApiTest extends TestCase
         $this->admin = User::create(['name' => 'Admin', 'username' => 'admin', 'email' => 'admin@otis.com', 'password' => 'secret123']);
         $this->seed(PermisosSeeder::class);
         $this->empresa = Empresa::create(['denominacion' => 'EMPRESA A', 'nit' => '123', 'tipo_empresa' => 'CLIENTE']);
-        $this->tecnico = Personal::create(['cargo_id' => Cargo::create(['nombre' => 'TEC'])->id, 'profesion_id' => Profesion::create(['nombre' => 'ING'])->id, 'ci' => '9', 'nombres' => 'Luis', 'apellidos' => 'Paz']);
+        $this->tecnico = Personal::create(['cargo_id' => Cargo::create(['nombre' => 'TECNICO'])->id, 'profesion_id' => Profesion::create(['nombre' => 'ING'])->id, 'ci' => '9', 'nombres' => 'Luis', 'apellidos' => 'Paz']);
     }
 
     private function contrato(int $i, array $punto): Contrato

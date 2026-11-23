@@ -129,6 +129,10 @@ return [
         'gracia_pago_dias' => 5,
     ],
 
+    // Regla única de técnico: Personal activo (sin retiro) cuyo cargo está en esta lista (se compara sin tildes ni mayúsculas).
+    // La usan el cronograma, la autoasignación, el despacho de emergencias, el panel, «Mi ruta» y la validación de tecnico_id.
+    'cargos_tecnicos' => array_filter(array_map('trim', explode(',', env('CARGOS_TECNICOS', 'TECNICO,TECNICO DE CAMPO,TECNICO SUPERVISOR')))),
+
     'tipos_visita' => ['PREVENTIVO' => 'Preventivo', 'CORRECTIVO' => 'Correctivo'],
 
     // Despacho de emergencias: criticidad (con su peso para ordenar la bandeja) y componente afectado.

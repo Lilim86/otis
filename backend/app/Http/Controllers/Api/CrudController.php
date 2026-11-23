@@ -83,6 +83,9 @@ abstract class CrudController extends Controller
     /** Se ejecuta tras crear o modificar (relaciones hijas, etc.). */
     protected function despuesDeGuardar(Model $registro, Request $request): void {}
 
+    /** Filtros propios del módulo en el listado (p. ej. ?tecnicos=1 en personal). */
+    protected function filtrosExtra(Builder $consulta, Request $request): void {}
+
     // ---------------------------------------------------------------- listados
 
     public function index(Request $request)
@@ -151,6 +154,8 @@ abstract class CrudController extends Controller
 
     private function aplicarFiltros(Builder $consulta, Request $request): void
     {
+        $this->filtrosExtra($consulta, $request);
+
         foreach ($this->filtros as $columna) {
             if ($request->filled($columna)) {
                 $consulta->where($columna, $request->query($columna));

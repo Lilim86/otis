@@ -30,6 +30,14 @@ class PersonalController extends CrudController
 
     public function __construct(private RrhhService $rrhh) {}
 
+    /** ?tecnicos=1: solo los técnicos según la regla única (para los selectores de técnico). */
+    protected function filtrosExtra(\Illuminate\Database\Eloquent\Builder $consulta, Request $request): void
+    {
+        if ($request->boolean('tecnicos')) {
+            $consulta->tecnicos();
+        }
+    }
+
     protected function reglas(?Model $registro): array
     {
         return [

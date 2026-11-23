@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Personal;
-use App\Models\User;
 use App\Models\VisitaMantenimiento;
 
 /** Cronograma visto desde los técnicos: dónde está cada uno, cuánto trabajo tiene y qué visitas no tienen quién las haga. */
@@ -11,13 +10,10 @@ class TableroTecnicosService
 {
     private const ABIERTAS = ['PROGRAMADA', 'REPROGRAMADA', 'SOLICITADA', 'EN_CURSO'];
 
-    /** Técnicos activos: quienes tienen usuario de campo o ya figuran en alguna visita. */
+    /** Técnicos: la regla única (Personal activo con cargo en config('sofia.cargos_tecnicos')). */
     public function tecnicos()
     {
-        $ids = User::whereNotNull('personal_id')->pluck('personal_id')
-            ->merge(VisitaMantenimiento::whereNotNull('tecnico_id')->distinct()->pluck('tecnico_id'))->unique();
-
-        return Personal::whereIn('id', $ids)->where('estado', true)->orderBy('nombres')->get();
+        return Personal::tecnicos()->orderBy('nombres')->orderBy('apellidos')->get();
     }
 
     public function armar(string $desde, string $hasta): array

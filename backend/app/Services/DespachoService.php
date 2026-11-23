@@ -41,13 +41,10 @@ class DespachoService
         return $e;
     }
 
-    /** Personal técnico vigente: cargo de técnico y sin fecha de retiro. */
+    /** Técnicos: la regla única (Personal activo con cargo en config('sofia.cargos_tecnicos')). */
     private function tecnicos(): Collection
     {
-        return Personal::with(['zonaBase', 'cargo'])
-            ->where('estado', true)->whereNull('fecha_retiro')
-            ->whereHas('cargo', fn ($q) => $q->whereRaw('LOWER(nombre) LIKE ?', ['%tecnic%']))
-            ->get();
+        return Personal::tecnicos()->with(['zonaBase', 'cargo'])->get();
     }
 
     /**

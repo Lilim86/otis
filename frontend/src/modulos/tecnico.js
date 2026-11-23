@@ -56,7 +56,13 @@ export const tecnico = [
       {
         titulo: 'Emergencia',
         campos: [
-          { clave: 'equipo_id', etiqueta: 'Equipo (ascensor)', tipo: 'select', requerido: true, remoto: { servicio: 'equiposSofia', texto: (e) => `${e.codigo} · ${e.edificio?.denominacion ?? 'sin edificio'}` } },
+          { clave: 'equipo_id', etiqueta: 'Equipo (ascensor)', tipo: 'select', requerido: true, remoto: {
+              servicio: 'equiposSofia', params: { estado: 1 },
+              // Solo equipos activos y no anulados, agrupados por edificio.
+              filtrar: (e) => e.estado_registro !== 'ANL',
+              grupo: (e) => e.edificio?.denominacion ?? 'Sin edificio',
+              texto: (e) => [e.codigo, e.descripcion].filter(Boolean).join(' · '),
+            } },
           { clave: 'personas_atrapadas', etiqueta: 'Personas atrapadas', tipo: 'casilla', alerta: true, ayuda: 'si hay gente adentro, siempre es crítica' },
           { clave: 'descripcion_fallo', etiqueta: 'Qué pasa (como lo cuenta el cliente)', tipo: 'textarea', requerido: true },
           {
@@ -145,7 +151,7 @@ export const tecnico = [
           },
           { clave: 'fecha_programada', etiqueta: 'Fecha programada', tipo: 'fecha', requerido: true },
           { clave: 'situacion', etiqueta: 'Situación', tipo: 'select', catalogo: 'situaciones_visita', defecto: 'PROGRAMADA' },
-          { clave: 'tecnico_id', etiqueta: 'Técnico', tipo: 'select', remoto: { servicio: 'personal', texto: 'nombres' } },
+          { clave: 'tecnico_id', etiqueta: 'Técnico', tipo: 'select', remoto: { servicio: 'personal', params: { tecnicos: 1 }, texto: (p) => `${p.nombres} ${p.apellidos}` } },
           { clave: 'fecha_realizada', etiqueta: 'Fecha en que se realizó', tipo: 'fecha' },
           { clave: 'descripcion', etiqueta: 'Trabajo a realizar / falla reportada', tipo: 'textarea' },
           { clave: 'informe', etiqueta: 'Informe técnico (lo ve el cliente)', tipo: 'textarea' },

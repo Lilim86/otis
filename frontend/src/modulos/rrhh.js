@@ -12,7 +12,7 @@ const lista = (clave, titulo, servicio) => ({
   secciones: [{ titulo: 'Datos', campos: [{ clave: 'nombre', etiqueta: 'Nombre', requerido: true }] }],
 })
 
-const nombre = (p) => (p ? `${p.apellidos} ${p.nombres}` : '—')
+const nombre = (p) => (p ? `${p.nombres} ${p.apellidos}` : '—')
 const elegirPersonal = { servicio: 'personal', texto: nombre, params: { estado: 1 } }
 // Abre la ficha del trabajador (antigüedad, vacaciones, finiquito). El router se carga recién al usarlo.
 const irAlLegajo = async (f) => (await import('@/router')).default.push({ name: 'rrhh-legajo', query: { id: f.personal_id ?? f.id } })
