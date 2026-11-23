@@ -1,10 +1,36 @@
-# Base de datos del sistema OTIS en Docker.
-#   Levantar:  docker compose up -d
-#   Ver:       docker compose ps     |  docker compose logs -f db
-#   Apagar:    docker compose down   (los datos NO se borran: viven en el volumen "otis_pgdata")
-# Las credenciales salen del archivo .env de esta carpeta (no se sube a git).
+# Sistema OTIS completo en Docker: base de datos, backend (Laravel), tareas programadas y frontend (Vue).
+#   Construir y levantar:  docker compose up -d --build
+#   Ver:                   docker compose ps     |  docker compose logs -f backend
+#   Apagar:                docker compose down   (los datos NO se borran: viven en el volumen "otis_pgdata")
+# Las credenciales salen del archivo .env de esta carpeta (no se sube a git) y de backend/.env.
+#
+#   Frontend (Vue):        http://127.0.0.1:5173
+#   Backend / API:         http://127.0.0.1:8000
+#   Adminer (ver la base): http://127.0.0.1:8080
 
 name: otis
+
+# Configuración común del backend y del programador de tareas (misma imagen)
+x-backend: &backend
+  image: otis-backend
+  restart: unless-stopped
+  # Corre con tu usuario para que los archivos subidos y los logs queden a tu nombre en la PC
+  user: "${UID:-1000}:${GID:-1000}"
+  environment:
+    # Estas variables mandan sobre backend/.env (la base es el contenedor "db", no 127.0.0.1:5433)
+    DB_CONNECTION: pgsql
+    DB_HOST: db
+    DB_PORT: 5432
+    DB_DATABASE: ${DB_DATABASE}
+    DB_USERNAME: ${DB_USERNAME}
+    DB_PASSWORD: ${DB_PASSWORD}
+    TZ: America/La_Paz
+  volumes:
+    # Mismo .env que usas sin Docker (APP_KEY, correo, pagos, etc.)
+    - ./backend/.env:/app/.env:ro,z
+    # Archivos subidos (comprobantes, QR) y logs: se comparten con la carpeta del proyecto
+    - ./backend/storage/app:/app/storage/app:z
+    - ./backend/storage/logs:/app/storage/logs:z
 
 services:
   db:
@@ -32,6 +58,52 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # API y páginas de Laravel. Al arrancar corre las migraciones pendientes.
+  backend:
+    <<: *backend
+    build: ./backend
+    container_name: otis-backend
+    environment:
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      TZ: America/La_Paz
+      MIGRAR_AL_INICIAR: ${MIGRAR_AL_INICIAR:-true}
+    ports:
+      - "127.0.0.1:${API_PUERTO:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Tareas programadas de Laravel (avisos a clientes 08:00, alertas de emergencias cada 5 min)
+  scheduler:
+    <<: *backend
+    container_name: otis-scheduler
+    command: ["php", "artisan", "schedule:work"]
+    healthcheck:
+      disable: true
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Aplicación Vue compilada y servida con nginx
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://127.0.0.1:${API_PUERTO:-8000}
+    image: otis-frontend
+    container_name: otis-frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FRONT_PUERTO:-5173}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
 
   # Página web para mirar y consultar la base: http://127.0.0.1:8080
   adminer:
