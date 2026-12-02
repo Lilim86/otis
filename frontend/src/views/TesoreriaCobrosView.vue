@@ -146,7 +146,7 @@ async function enviarAlCliente(c) {
                   </ul>
                   <div v-else-if="pestana === 'ENVIADO'" class="mt-0.5 text-xs text-emerald-700">✓ Datos y respaldo completos</div>
                 </td>
-                <td class="whitespace-nowrap px-4 py-2">F. {{ c.nro_factura }}<div class="text-xs text-slate-500">R. {{ c.nro_recibo || String(c.id).padStart(8, '0') }}</div></td>
+                <td class="whitespace-nowrap px-4 py-2">F. {{ c.nro_factura }}<div class="text-xs text-slate-500">R. {{ c.nro_recibo || 'al aprobar' }}<template v-if="c.nro_talonario"> · Tal. {{ c.nro_talonario }}</template></div></td>
                 <td class="whitespace-nowrap px-4 py-2 text-right font-semibold tabular-nums">{{ bs(c.cobrado_bs) }}</td>
                 <td class="whitespace-nowrap px-4 py-2 text-right">
                   <div class="flex justify-end gap-1">

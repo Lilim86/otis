@@ -17,7 +17,7 @@ export const cobrador = {
   ruta: () => http.get(`${base}/ruta`).then((r) => r.data),
   cobros: (params) => http.get(`${base}/cobros`, { params }).then((r) => r.data.data),
   /**
-   * datos: { cuota_id, tipo_cobro, metodo_pago (EFECTIVO|QR|TRANSFERENCIA|CHEQUE), monto, fecha_cobro, nro_recibo,
+   * datos: { cuota_id, tipo_cobro, metodo_pago (EFECTIVO|QR|TRANSFERENCIA|CHEQUE), monto, fecha_cobro, nro_talonario,
    * nro_cheque, banco_cheque, nro_transferencia, cuenta_bancaria_id, respaldo (File), ... }
    */
   registrar: (datos) => http.post(`${base}/cobros`, formulario(datos)).then((r) => r.data),

@@ -67,6 +67,12 @@ class Contrato extends Auditable
         return $this->hasMany(Cobranza::class, 'contrato_id');
     }
 
+    /** Solo las cobranzas aprobadas: lo único que cuenta como facturado y cobrado. */
+    public function cobranzasAprobadas()
+    {
+        return $this->cobranzas()->where('estado_registro', 'APR');
+    }
+
     public function regional()
     {
         return $this->belongsTo(Departamento::class, 'regional_id');

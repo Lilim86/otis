@@ -119,9 +119,9 @@ class InformesApiTest extends TestCase
     public function test_facturas_por_cobrar_y_mora(): void
     {
         $c = $this->contrato($this->lapaz, 'C1');
-        Cobranza::create(['contrato_id' => $c->id, 'concepto' => 'A', 'monto_facturado' => 500, 'fecha_cobro' => '2026-02-01', 'nro_factura' => 'F1', 'cobrado_bs' => 200]);
-        Cobranza::create(['contrato_id' => $c->id, 'concepto' => 'B', 'monto_facturado' => 300, 'fecha_cobro' => '2026-02-01', 'nro_factura' => 'F2', 'cobrado_bs' => 300]);
-        Cobranza::create(['contrato_id' => $c->id, 'concepto' => 'C', 'monto_facturado' => 100, 'fecha_cobro' => '2026-02-01']); // sin factura
+        $this->cobranzaAprobada(['contrato_id' => $c->id, 'concepto' => 'A', 'monto_facturado' => 500, 'fecha_cobro' => '2026-02-01', 'nro_factura' => 'F1', 'cobrado_bs' => 200]);
+        $this->cobranzaAprobada(['contrato_id' => $c->id, 'concepto' => 'B', 'monto_facturado' => 300, 'fecha_cobro' => '2026-02-01', 'nro_factura' => 'F2', 'cobrado_bs' => 300]);
+        $this->cobranzaAprobada(['contrato_id' => $c->id, 'concepto' => 'C', 'monto_facturado' => 100, 'fecha_cobro' => '2026-02-01']); // sin factura
 
         $this->getJson('/api/reportes/seguimiento?tipo=facturas_por_cobrar&gestion=2026')->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.nro_factura', 'F1')->assertJsonPath('data.0.saldo_bs', 300);
@@ -136,8 +136,8 @@ class InformesApiTest extends TestCase
             'tipo_documento' => 'CI', 'numero_documento' => '1', 'primer_apellido' => 'Rojas', 'nombres' => 'Ana', 'tipo_persona' => 'COBRADOR',
             'telefono_celular' => '7', 'correo_personal' => 'a@a.com',
         ]);
-        Cobranza::create(['contrato_id' => $a->id, 'concepto' => 'A', 'monto_facturado' => 500, 'cobrado_bs' => 500, 'fecha_cobro' => '2026-02-01', 'cobrador_id' => $cobrador->id]);
-        Cobranza::create(['contrato_id' => $b->id, 'concepto' => 'B', 'monto_facturado' => 100, 'cobrado_bs' => 50, 'fecha_cobro' => '2026-03-01']);
+        $this->cobranzaAprobada(['contrato_id' => $a->id, 'concepto' => 'A', 'monto_facturado' => 500, 'cobrado_bs' => 500, 'fecha_cobro' => '2026-02-01', 'cobrador_id' => $cobrador->id]);
+        $this->cobranzaAprobada(['contrato_id' => $b->id, 'concepto' => 'B', 'monto_facturado' => 100, 'cobrado_bs' => 50, 'fecha_cobro' => '2026-03-01']);
 
         $this->getJson('/api/reportes/cobranzas?agrupar_por=regional')->assertOk()->assertJsonCount(2, 'data');
         $this->getJson('/api/reportes/cobranzas?agrupar_por=cobrador')->assertJsonFragment(['cobrador' => 'Rojas Ana', 'cobrado_bs' => 500])->assertJsonFragment(['cobrador' => 'SIN COBRADOR']);

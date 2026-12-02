@@ -56,6 +56,9 @@ class ContratosDemoSeeder extends Seeder
                 $this->command?->warn("Contrato {$c->codigo_contrato} NO se aprobó: ".collect($ex->errors())->flatten()->implode(' '));
             }
         }
+
+        // Fase 4: el historial de cobros demo de los contratos aprobados se aprueba y recibe su número de recibo.
+        $this->call(CobranzasDemoSeeder::class);
     }
 
     private function contacto(Edificio $e, string $tipo, int $k, string $cargo): Persona

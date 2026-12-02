@@ -82,13 +82,19 @@ class CobradorPortalApiTest extends TestCase
 
         // Multipart: el respaldo (comprobante QR, boucher o foto del cheque) viaja como archivo.
         return $this->post('/api/cobrador/cobros', $datos + [
-            'cuota_id' => $this->cuota->id, 'tipo_cobro' => 'MANTENIMIENTO', 'metodo_pago' => 'EFECTIVO', 'monto' => 1500, 'fecha_cobro' => '2026-11-16', 'nro_recibo' => '000501',
+            'cuota_id' => $this->cuota->id, 'tipo_cobro' => 'MANTENIMIENTO', 'metodo_pago' => 'EFECTIVO', 'monto' => 1500, 'fecha_cobro' => '2026-11-16', 'nro_talonario' => '000501',
         ], ['Accept' => 'application/json']);
     }
 
     private function foto(string $nombre = 'respaldo.jpg'): UploadedFile
     {
         return UploadedFile::fake()->create($nombre, 30, str_ends_with($nombre, '.png') ? 'image/png' : 'image/jpeg');
+    }
+
+    /** Aprueba la cobranza como lo hace Tesorería (sin pasar por la bandeja). */
+    private function aprobar(Cobranza $cobranza): void
+    {
+        app(\App\Services\CobranzaService::class)->aprobar($cobranza);
     }
 
     private function enviar(int ...$ids): TestResponse
@@ -159,6 +165,7 @@ class CobradorPortalApiTest extends TestCase
             ->assertCreated()->assertJsonPath('data.tiene_respaldo', true)->json('data.id');
         $cobranza = Cobranza::find($id);
         $this->assertNull($cobranza->comprobante_deposito);
+        $this->aprobar($cobranza);
         Storage::assertExists($cobranza->respaldo_path);
         $this->assertArrayNotHasKey('respaldo_path', $cobranza->toArray());
 
@@ -170,6 +177,10 @@ class CobradorPortalApiTest extends TestCase
     {
         $id = $this->cobrar(['metodo_pago' => 'QR', 'nro_transferencia' => 'QR-778899', 'cuenta_bancaria_id' => $this->cuenta->id, 'respaldo' => $this->foto('captura-qr.png')])
             ->assertCreated()->json('data.id');
+
+        // Hasta que Tesorería lo apruebe no hay recibo oficial.
+        $this->get("/api/cobrador/cobros/{$id}/recibo")->assertUnprocessable();
+        $this->aprobar(Cobranza::find($id));
 
         $datos = app(ComprobanteService::class)->datos(Cobranza::find($id), 'recibo');
         $this->assertSame('QR-778899', $datos['forma']['qr']);
@@ -247,8 +258,8 @@ class CobradorPortalApiTest extends TestCase
         $this->cobrar(['monto' => 1500.01])->assertUnprocessable()->assertJsonValidationErrors('monto');
 
         $this->cobrar(['monto' => 1000])->assertCreated();
-        $this->cobrar(['monto' => 600, 'nro_recibo' => '000502'])->assertUnprocessable()->assertJsonValidationErrors('monto');
-        $this->cobrar(['monto' => 500, 'nro_recibo' => '000502'])->assertCreated();
+        $this->cobrar(['monto' => 600, 'nro_talonario' => '000502'])->assertUnprocessable()->assertJsonValidationErrors('monto');
+        $this->cobrar(['monto' => 500, 'nro_talonario' => '000502'])->assertCreated();
     }
 
     public function test_enviado_a_tesoreria_ya_no_se_puede_cambiar(): void
@@ -280,7 +291,9 @@ class CobradorPortalApiTest extends TestCase
         $this->assertSame('COBRADA', $this->cuota->fresh()->estado_cuota);
 
         $ingreso = IngresoTesoreria::where('cobranza_id', $id)->first();
-        $this->assertSame(['RECIBO_OFICIAL', '000501', 'APR', 1500.0], [$ingreso->tipo, $ingreso->nro_recibo, $ingreso->estado_registro, (float) $ingreso->monto_bs]);
+        // El recibo oficial lleva el correlativo del sistema; el número del talonario queda como referencia.
+        $this->assertSame(['RECIBO_OFICIAL', '00000001', 'APR', 1500.0], [$ingreso->tipo, $ingreso->nro_recibo, $ingreso->estado_registro, (float) $ingreso->monto_bs]);
+        $this->assertSame(['00000001', '000501'], [$cobranza->nro_recibo, $cobranza->nro_talonario]);
 
         // Ya aprobado no se aprueba dos veces.
         $this->postJson("/api/ingresos-tesoreria/cobradores/{$id}/aprobar", ['cuenta_bancaria_id' => $this->cuenta->id])->assertStatus(409);
@@ -309,11 +322,11 @@ class CobradorPortalApiTest extends TestCase
         Sanctum::actingAs($this->cobrador);
         $this->getJson('/api/cobrador/cobros?situacion=OBSERVADO')->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.observacion_tesoreria', 'El número de recibo no coincide con el talonario.');
-        $this->putJson("/api/cobrador/cobros/{$id}", ['tipo_cobro' => 'MANTENIMIENTO', 'metodo_pago' => 'EFECTIVO', 'monto' => 1500, 'fecha_cobro' => '2026-11-16', 'nro_recibo' => '000777'])->assertOk();
+        $this->putJson("/api/cobrador/cobros/{$id}", ['tipo_cobro' => 'MANTENIMIENTO', 'metodo_pago' => 'EFECTIVO', 'monto' => 1500, 'fecha_cobro' => '2026-11-16', 'nro_talonario' => '000777'])->assertOk();
         $this->enviar($id)->assertOk();
 
         $cobranza = Cobranza::find($id);
-        $this->assertSame(['ENVIADO', '000777', null], [$cobranza->situacion_tesoreria, $cobranza->nro_recibo, $cobranza->observacion_tesoreria]);
+        $this->assertSame(['ENVIADO', '000777', null], [$cobranza->situacion_tesoreria, $cobranza->nro_talonario, $cobranza->observacion_tesoreria]);
     }
 
     public function test_el_cobrador_no_aprueba_ni_ve_cobros_ajenos(): void
@@ -353,6 +366,9 @@ class CobradorPortalApiTest extends TestCase
     public function test_la_factura_y_el_recibo_salen_en_pdf(): void
     {
         $id = $this->cobrar(['tipo_cobro' => 'CONTRATO'])->json('data.id');
+        // Factura y recibo oficial solo para cobranzas aprobadas.
+        $this->get("/api/cobrador/cobros/{$id}/factura")->assertUnprocessable();
+        $this->aprobar(Cobranza::find($id));
 
         $this->get("/api/cobrador/cobros/{$id}/factura")->assertOk()->assertHeader('content-type', 'application/pdf');
         $this->get("/api/cobrador/cobros/{$id}/recibo")->assertOk()->assertHeader('content-type', 'application/pdf');

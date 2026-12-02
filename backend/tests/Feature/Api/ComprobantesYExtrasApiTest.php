@@ -61,7 +61,7 @@ class ComprobantesYExtrasApiTest extends TestCase
 
     private function cobranza(array $extra = []): Cobranza
     {
-        return Cobranza::create($extra + ['contrato_id' => $this->contrato->id, 'cuota_id' => $this->cuota->id, 'concepto' => 'Mantenimiento', 'monto_facturado' => 3000, 'cobrado_bs' => 3000, 'fecha_cobro' => today()->toDateString(), 'comprobante_deposito' => 'TRX-1']);
+        return $this->cobranzaAprobada($extra + ['contrato_id' => $this->contrato->id, 'cuota_id' => $this->cuota->id, 'concepto' => 'Mantenimiento', 'monto_facturado' => 3000, 'cobrado_bs' => 3000, 'fecha_cobro' => today()->toDateString(), 'comprobante_deposito' => 'TRX-1']);
     }
 
     private function visita(array $extra = []): VisitaMantenimiento

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\Cobranza;
 use App\Models\CuotaContrato;
+use App\Services\CobranzaService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -19,7 +20,10 @@ class CobranzaController extends CrudController
 
     protected array $con = ['contrato.empresa', 'contrato.edificio', 'cuota', 'cuentaBancaria.banco', 'cobrador'];
 
-    protected array $buscar = ['concepto', 'nro_factura', 'nro_recibo', 'comprobante_deposito', 'factura_a_nombre'];
+    protected array $buscar = ['concepto', 'nro_factura', 'nro_recibo', 'nro_talonario', 'comprobante_deposito', 'factura_a_nombre'];
+
+    /** El dinero aprobado no se edita: si hubo un error, se anula (y la cuota se reabre). */
+    protected array $estadosSinEdicion = ['APR', 'ANL'];
 
     protected array $filtros = ['contrato_id', 'cuota_id', 'cuenta_bancaria_id', 'cobrador_id'];
 
@@ -52,11 +56,13 @@ class CobranzaController extends CrudController
             'cuenta_bancaria_id' => ['nullable', $this->existe('cuentas_bancarias')],
             'cobrador_id' => ['nullable', $this->existe('personas')],
             'comprobante_deposito' => ['nullable', 'string', 'max:40'],
-            'nro_recibo' => ['nullable', 'string', 'max:40'],
+            // El recibo oficial lo numera el sistema al aprobar; aquí solo va la referencia del talonario físico.
+            'nro_talonario' => ['nullable', 'string', 'max:40'],
             'cobrado_bs' => ['nullable', 'numeric', 'min:0'],
             'cobrado_usd' => ['nullable', 'numeric', 'min:0'],
             'tipo_cobro' => ['nullable', Rule::in(array_keys(config('sofia.tipos_cobro')))],
-            'metodo_pago' => ['nullable', Rule::in(array_keys(config('sofia.metodos_pago')))],
+            // Toda cobranza dice cómo se pagó (sale en el recibo).
+            'metodo_pago' => ['required', Rule::in(array_keys(config('sofia.metodos_pago')))],
             'nro_cheque' => ['nullable', 'string', 'max:30'],
             'banco_cheque' => ['nullable', 'string', 'max:80'],
         ];
@@ -68,7 +74,33 @@ class CobranzaController extends CrudController
         $situacion = Cobranza::whereKey($id)->value('situacion_tesoreria');
         abort_if($situacion !== null && $situacion !== 'APROBADO', 409, 'Este cobro es de un cobrador: se aprueba en Tesorería → Cobros de cobradores.');
 
-        return parent::aprobar($id);
+        // Al aprobar nace el número de recibo y, si cubre la cuota, la cuota queda cobrada.
+        return $this->recurso(app(CobranzaService::class)->aprobar($this->buscarRegistro($id)));
+    }
+
+    /** Anular una cobranza (aunque esté aprobada) reabre su cuota y anula su ingreso de Tesorería. */
+    public function anular(string $id)
+    {
+        return $this->recurso(app(CobranzaService::class)->anular($this->buscarRegistro($id)));
+    }
+
+    /** Una cobranza aprobada no va a la papelera: se anula, para que quede su rastro y se reabra la cuota. */
+    protected function impedirEliminacion(Model $registro, Request $request): ?\Illuminate\Http\JsonResponse
+    {
+        if ($registro->estado_registro === 'APR') {
+            return response()->json(['message' => 'Una cobranza aprobada no se elimina: anúlala y su cuota vuelve a quedar pendiente.'], 409);
+        }
+
+        return parent::impedirEliminacion($registro, $request);
+    }
+
+    public function destroy(Request $request, string $id): \Illuminate\Http\JsonResponse
+    {
+        $cuota = $this->buscarRegistro($id)->cuota;
+        $respuesta = parent::destroy($request, $id);
+        app(CobranzaService::class)->recalcularCuota($cuota);
+
+        return $respuesta;
     }
 
     protected function valoresPorDefecto(): array
@@ -77,21 +109,18 @@ class CobranzaController extends CrudController
         return ['estado' => false];
     }
 
-    /** La cuota avanza sola: con factura queda FACTURADA y, si lo cobrado cubre el monto, COBRADA. */
+    /**
+     * La cuota avanza sola, pero solo con lo aprobado: una cobranza en REG la deja «en trámite» (FACTURADA);
+     * la cuota queda COBRADA cuando las cobranzas APR la cubren.
+     */
     protected function despuesDeGuardar(Model $registro, Request $request): void
     {
-        $cuota = $registro->cuota_id ? CuotaContrato::find($registro->cuota_id) : null;
+        $servicio = app(CobranzaService::class);
+        $servicio->recalcularCuota($registro->cuota_id ? CuotaContrato::find($registro->cuota_id) : null);
 
-        if (! $cuota || $cuota->estado_cuota === 'COBRADA') {
-            return;
-        }
-
-        $cobrado = (float) Cobranza::where('cuota_id', $cuota->id)->sum('cobrado_bs');
-
-        if ($cobrado >= (float) $cuota->monto_bs && $cobrado > 0) {
-            $cuota->update(['estado_cuota' => 'COBRADA']);
-        } elseif ($registro->nro_factura && $cuota->estado_cuota === 'PENDIENTE') {
-            $cuota->update(['estado_cuota' => 'FACTURADA']);
+        // Si se cambió la cuota de la cobranza, la anterior también se recalcula.
+        if ($registro->wasChanged('cuota_id') && ($anterior = $registro->getPrevious()['cuota_id'] ?? null)) {
+            $servicio->recalcularCuota(CuotaContrato::find($anterior));
         }
     }
 }

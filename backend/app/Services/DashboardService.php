@@ -8,7 +8,6 @@ use App\Models\Empresa;
 use App\Models\Equipo;
 use App\Models\User;
 use App\Models\VisitaMantenimiento;
-use Illuminate\Support\Facades\DB;
 
 class DashboardService
 {
@@ -16,6 +15,7 @@ class DashboardService
         private TipoCambioService $tipoCambio,
         private InventarioService $inventario,
         private TableroTecnicosService $tablero,
+        private SaldoClienteService $saldos,
     ) {}
 
     /** Cada bloque se entrega solo si el rol de quien consulta puede ver el módulo de donde sale. */
@@ -31,7 +31,8 @@ class DashboardService
         ];
 
         if ($this->puede($usuario, 'empresas.ver') && $this->puede($usuario, 'contratos.ver')) {
-            $resumen += ['clientes' => $this->clientes(), 'total_clientes' => Empresa::count()];
+            $cuotas = $this->saldos->cuotas();
+            $resumen += ['clientes' => $this->clientes($cuotas), 'total_clientes' => Empresa::count(), 'cartera' => SaldoClienteService::totales($cuotas)];
         }
 
         if ($this->puede($usuario, 'visitas-mantenimiento.ver')) {
@@ -58,12 +59,10 @@ class DashboardService
     }
 
     /** Los clientes con más por cobrar primero: contratos, equipos, deuda y próxima visita de cada uno. */
-    private function clientes(): array
+    private function clientes(\Illuminate\Support\Collection $cuotas): array
     {
-        $saldos = DB::table('cobranzas')->join('contratos', 'contratos.id', '=', 'cobranzas.contrato_id')
-            ->whereNull('cobranzas.deleted_at')->where('cobranzas.estado_registro', '!=', 'ANL')->where('contratos.estado_registro', 'APR')
-            ->groupBy('contratos.empresa_id')->selectRaw('contratos.empresa_id, SUM(cobranzas.monto_facturado - cobranzas.cobrado_bs) AS saldo')
-            ->pluck('saldo', 'empresa_id');
+        // Saldo único (el mismo del portal del cliente, del cobrador y del análisis de cobranza).
+        $saldos = $cuotas->groupBy('empresa_id')->map(fn ($g) => SaldoClienteService::totales($g));
 
         // Regla única de «próxima»: la siguiente pendiente con fecha de hoy en adelante.
         $proximas = VisitaMantenimiento::proximas()->reorder()->join('contratos', 'contratos.id', '=', 'visitas_mantenimiento.contrato_id')
@@ -77,7 +76,8 @@ class DashboardService
                 'id' => $e->id, 'cliente' => $e->denominacion, 'contratos' => $e->contratos_vigentes,
                 // Equipos cubiertos por sus contratos aprobados y vigentes.
                 'equipos' => \Illuminate\Support\Facades\DB::table('contrato_equipo')->whereIn('contrato_id', Contrato::where('empresa_id', $e->id)->vigentes()->select('id'))->distinct()->count('equipo_id'),
-                'por_cobrar_bs' => round((float) ($saldos[$e->id] ?? 0), 2),
+                'por_cobrar_bs' => $saldos[$e->id]['por_cobrar'] ?? 0.0,
+                'vencido_bs' => $saldos[$e->id]['vencido'] ?? 0.0,
                 'proxima_visita' => isset($proximas[$e->id]) ? substr((string) $proximas[$e->id], 0, 10) : null,
             ])->sortByDesc('por_cobrar_bs')->take(10)->values()->all();
     }

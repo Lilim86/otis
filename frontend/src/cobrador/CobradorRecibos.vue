@@ -171,7 +171,7 @@ async function alCorregir() {
               <span>{{ TIPO[c.tipo_cobro] ?? c.concepto }} · Cuota {{ c.cuota?.nro_cuota }}</span>
               <span>{{ detalleMetodo(c) }}</span>
               <span>Cobrado el {{ fecha(c.fecha_cobro) }}</span>
-              <span>Factura N° {{ c.nro_factura }} · Recibo {{ c.nro_recibo || `N° ${String(c.id).padStart(8, '0')}` }}</span>
+              <span>Factura N° {{ c.nro_factura }} · {{ c.nro_recibo ? `Recibo N° ${c.nro_recibo}` : 'Recibo: al aprobarse' }}<template v-if="c.nro_talonario"> · Talonario {{ c.nro_talonario }}</template></span>
             </div>
             <p v-if="c.situacion_tesoreria === 'OBSERVADO'" class="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800"><b>Tesorería observa:</b> {{ c.observacion_tesoreria }}</p>
             <div v-if="porEntregar && c.faltantes?.length" class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -180,8 +180,11 @@ async function alCorregir() {
             </div>
 
             <div class="mt-3 flex flex-wrap gap-2 text-sm">
-              <button class="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700" @click="ver(c, 'recibo')">Imprimir recibo</button>
-              <button class="rounded-lg border border-slate-200 px-3 py-1.5 hover:bg-slate-50" @click="ver(c, 'factura')">Factura</button>
+              <!-- Factura y recibo oficial solo cuando Tesorería aprobó el cobro. -->
+              <template v-if="c.estado_registro === 'APR'">
+                <button class="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700" @click="ver(c, 'recibo')">Imprimir recibo</button>
+                <button class="rounded-lg border border-slate-200 px-3 py-1.5 hover:bg-slate-50" @click="ver(c, 'factura')">Factura</button>
+              </template>
               <button v-if="c.tiene_respaldo" class="rounded-lg border border-slate-200 px-3 py-1.5 hover:bg-slate-50" @click="verRespaldo(c)">Respaldo</button>
               <template v-if="porEntregar">
                 <button class="rounded-lg border border-marca-200 px-3 py-1.5 text-marca-700 hover:bg-marca-50" @click="corrigiendo = c">Corregir</button>

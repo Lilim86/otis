@@ -3,6 +3,7 @@
 namespace App\Services\Ingenieria;
 
 use App\Models\CuotaContrato;
+use App\Services\SaldoClienteService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -22,10 +23,12 @@ class CobranzaAnaliticaService
 {
     private const SEMANAS = 13;
 
-    /** Cuotas de contratos vigentes o pasados (sin anulados) con sus cobros válidos. */
+    public function __construct(private SaldoClienteService $saldos) {}
+
+    /** Cuotas de contratos aprobados con sus cobros aprobados (los únicos que cuentan como cobrados). */
     private function cuotas(): Collection
     {
-        return CuotaContrato::with(['contrato:id,empresa_id,codigo_contrato,estado_registro', 'contrato.empresa:id,denominacion', 'cobranzas' => fn ($q) => $q->where('estado_registro', '!=', 'ANL')->orderBy('fecha_cobro')])
+        return CuotaContrato::with(['contrato:id,empresa_id,codigo_contrato,estado_registro', 'contrato.empresa:id,denominacion', 'cobranzas' => fn ($q) => $q->where('estado_registro', 'APR')->orderBy('fecha_cobro')])
             ->whereHas('contrato', fn ($q) => $q->where('estado_registro', 'APR'))->get();
     }
 
@@ -130,14 +133,16 @@ class CobranzaAnaliticaService
         $hoy = today();
         $perfiles = $this->perfiles($cuotas, $hoy);
         $nombres = $cuotas->mapWithKeys(fn ($c) => [$c->contrato->empresa_id => $c->contrato->empresa?->denominacion]);
-        $proximas = $cuotas->filter(fn ($c) => $c->fecha_cuota->gte($hoy))->groupBy(fn ($c) => $c->contrato->empresa_id);
+        // Vencido y por vencer salen del saldo único: los mismos números del panel, del portal y del cobrador.
+        $saldos = $this->saldos->porEmpresa();
 
         $clientes = $perfiles->map(fn ($p, $empresaId) => [
             'empresa_id' => $empresaId, 'cliente' => $nombres[$empresaId] ?? "#{$empresaId}",
             'cuotas_vencidas' => $p['cuotas_vencidas'], 'puntuales' => $p['puntuales'],
             'prob_puntual' => round($p['prob_puntual'] * 100, 1), 'atraso_promedio_dias' => round($p['atraso_promedio'], 1),
-            'saldo_vencido' => $p['saldo_vencido'], 'puntaje' => $p['puntaje'], 'categoria' => $p['categoria'],
-            'por_vencer' => round((float) ($proximas[$empresaId] ?? collect())->sum(fn ($c) => self::estado($c, $hoy)['saldo']), 2),
+            'saldo_vencido' => $saldos[$empresaId]['vencido'] ?? 0.0, 'puntaje' => $p['puntaje'], 'categoria' => $p['categoria'],
+            'por_vencer' => $saldos[$empresaId]['por_vencer'] ?? 0.0,
+            'por_cobrar' => $saldos[$empresaId]['por_cobrar'] ?? 0.0,
             'accion' => match ($p['categoria']) {
                 'A' => 'Recordatorio normal.',
                 'B' => 'Recordatorio 5 días antes del vencimiento.',
@@ -149,7 +154,8 @@ class CobranzaAnaliticaService
         return [
             'clientes' => $clientes,
             'resumen' => [
-                'clientes' => $clientes->count(), 'saldo_vencido' => round($clientes->sum('saldo_vencido'), 2),
+                'clientes' => $clientes->count(), 'saldo_vencido' => round($saldos->sum('vencido'), 2),
+                'por_cobrar' => round($saldos->sum('por_cobrar'), 2),
                 'por_categoria' => collect(['A', 'B', 'C', 'D'])->mapWithKeys(fn ($k) => [$k => $clientes->where('categoria', $k)->count()]),
                 'puntualidad_cartera' => $perfiles->isNotEmpty() ? round($perfiles->sum('puntuales') / max(1, $perfiles->sum('cuotas_vencidas')) * 100, 1) : null,
             ],

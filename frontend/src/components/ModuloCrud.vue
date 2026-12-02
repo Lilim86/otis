@@ -121,12 +121,16 @@ async function exportar(formato) {
   }
 }
 
-const etiqueta = (clave, defecto) => props.modulo.etiquetas?.[clave] ?? defecto
-const aprobar = (f) => ejecutar(() => servicio.aprobar(f.id), `¿${etiqueta('aprobar', 'Aprobar')} este registro?`, 'Listo.')
+// Una etiqueta puede depender de la fila (p. ej. «Rechazar» un pago en verificación, «Anular» uno ya confirmado).
+const porFila = (valor, fila) => (typeof valor === 'function' ? valor(fila) : valor)
+const etiqueta = (clave, defecto, fila) => porFila(props.modulo.etiquetas?.[clave], fila) ?? defecto
+// Registros aprobados que el módulo no deja editar ni borrar (p. ej. una cobranza aprobada: se anula).
+const bloqueado = (f) => (props.modulo.bloquearAprobados ?? false) && f.estado_registro === 'APR'
+const aprobar = (f) => ejecutar(() => servicio.aprobar(f.id), `¿${etiqueta('aprobar', 'Aprobar', f)} este registro?`, 'Listo.')
 function anular(f) {
   // Rechazar un pago, por ejemplo, exige decir el motivo.
   if (props.modulo.pedirMotivo) {
-    const motivo = window.prompt(props.modulo.pedirMotivo)
+    const motivo = window.prompt(porFila(props.modulo.pedirMotivo, f))
     if (!motivo?.trim()) return
     return ejecutar(() => servicio.rechazar(f.id, motivo.trim()), null, 'Listo.')
   }
@@ -364,11 +368,11 @@ const tipoInput = (campo) => ({ email: 'email', fecha: 'date', fechahora: 'datet
               </template>
               <template v-else>
                 <button v-for="a in accionesVisibles(fila)" :key="a.etiqueta" class="mr-2 text-oro-700 hover:underline" @click="accionFila(a, fila)">{{ a.etiqueta }}</button>
-                <button v-if="puede('editar') && fila.estado_registro !== 'ANL' && !modulo.sinFormulario && !modulo.sinEdicion" class="mr-2 text-marca-600 hover:underline" @click="abrir(fila)">Editar</button>
-                <button v-if="modulo.aprobacion && fila.estado_registro === 'REG' && puede('aprobar')" class="mr-2 text-emerald-700 hover:underline" @click="aprobar(fila)">{{ etiqueta('aprobar', 'Aprobar') }}</button>
-                <button v-if="modulo.aprobacion && fila.estado_registro !== 'ANL' && puede('anular')" class="mr-2 text-amber-700 hover:underline" @click="anular(fila)">{{ etiqueta('anular', 'Anular') }}</button>
-                <button v-if="puede('editar') && !modulo.sinFormulario && !modulo.sinEdicion" class="mr-2 text-slate-600 hover:underline" @click="cambiarEstado(fila)">{{ fila.estado ? 'Dar de baja' : 'Dar de alta' }}</button>
-                <button v-if="puede('eliminar') && !modulo.sinFormulario && !modulo.sinEliminar" class="text-red-600 hover:underline" @click="eliminar(fila)">Eliminar</button>
+                <button v-if="puede('editar') && fila.estado_registro !== 'ANL' && !bloqueado(fila) && !modulo.sinFormulario && !modulo.sinEdicion" class="mr-2 text-marca-600 hover:underline" @click="abrir(fila)">Editar</button>
+                <button v-if="modulo.aprobacion && fila.estado_registro === 'REG' && puede('aprobar')" class="mr-2 text-emerald-700 hover:underline" @click="aprobar(fila)">{{ etiqueta('aprobar', 'Aprobar', fila) }}</button>
+                <button v-if="modulo.aprobacion && fila.estado_registro !== 'ANL' && puede('anular')" class="mr-2 text-amber-700 hover:underline" @click="anular(fila)">{{ etiqueta('anular', 'Anular', fila) }}</button>
+                <button v-if="puede('editar') && !modulo.sinFormulario && !modulo.sinEdicion && modulo.usaEstado !== false" class="mr-2 text-slate-600 hover:underline" @click="cambiarEstado(fila)">{{ fila.estado ? 'Dar de baja' : 'Dar de alta' }}</button>
+                <button v-if="puede('eliminar') && !bloqueado(fila) && !modulo.sinFormulario && !modulo.sinEliminar" class="text-red-600 hover:underline" @click="eliminar(fila)">Eliminar</button>
               </template>
             </td>
           </tr>

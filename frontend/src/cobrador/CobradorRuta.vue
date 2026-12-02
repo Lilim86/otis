@@ -106,13 +106,16 @@ async function alGuardar() {
       <!-- Lo que hay que cobrar hoy -->
       <section class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div class="col-span-2 rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-800 p-4 text-white shadow-sm lg:col-span-1">
-          <div class="text-xs uppercase tracking-wider text-emerald-100">Por cobrar</div>
+          <div class="text-xs uppercase tracking-wider text-emerald-100">Por cobrar en la ruta</div>
           <div class="text-3xl font-bold tabular-nums">{{ bs(r.por_cobrar) }}</div>
-          <div class="text-xs text-emerald-100">en {{ r.por_visitar }} de tus {{ r.edificios }} edificios</div>
+          <div class="text-xs text-emerald-100">en {{ r.por_visitar }} de tus {{ r.edificios }} edificios (vencido y lo que vence en 30 días)</div>
         </div>
         <div class="rounded-2xl bg-white p-4 shadow-sm">
           <div class="text-xs uppercase tracking-wider text-slate-500">Vencido</div>
           <div class="text-xl font-bold tabular-nums text-rose-700">{{ bs(r.vencido) }}</div>
+          <!-- Mismo saldo que ven el panel, el portal del cliente y el análisis de cobranza. -->
+          <div class="text-xs text-slate-500">Saldo total de tu cartera {{ bs(r.saldo_total) }}</div>
+          <div v-if="r.en_tramite > 0" class="text-xs text-amber-700">{{ bs(r.en_tramite) }} en trámite en Tesorería</div>
         </div>
         <div class="rounded-2xl bg-white p-4 shadow-sm">
           <div class="text-xs uppercase tracking-wider text-slate-500">Recorrido</div>

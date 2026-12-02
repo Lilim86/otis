@@ -21,7 +21,7 @@ class Cobranza extends Auditable
         'cuenta_bancaria_id',
         'cobrador_id',
         'comprobante_deposito',
-        'nro_recibo',
+        'nro_talonario',
         'cobrado_bs',
         'cobrado_usd',
         'fecha_facturacion',

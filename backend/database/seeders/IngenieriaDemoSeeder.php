@@ -177,8 +177,9 @@ class IngenieriaDemoSeeder extends Seeder
             Cobranza::create([
                 'contrato_id' => $contrato->id, 'cuota_id' => $cuota->id, 'concepto' => 'Servicio de mantenimiento integral',
                 'monto_facturado' => $mensual, 'cobrado_bs' => $mensual, 'fecha_cobro' => $pago->toDateString(), 'fecha_facturacion' => $cuota->fecha_cuota->toDateString(),
-                'nro_factura' => (string) (200 + $cuota->id), 'comprobante_deposito' => 'TRX-'.mt_rand(100000, 999999), 'estado' => true,
+                'nro_factura' => (string) (200 + $cuota->id), 'comprobante_deposito' => 'TRX-'.mt_rand(100000, 999999), 'metodo_pago' => 'TRANSFERENCIA', 'estado' => true,
             ]);
+            // Queda en trámite: CobranzasDemoSeeder la aprueba (con su número de recibo) cuando el contrato ya está aprobado.
             $cuota->actualizarPorCobros();
         }
     }

@@ -74,7 +74,7 @@ class ReportesCombinadosApiTest extends TestCase
         $cuota = CuotaContrato::create(['contrato_id' => $contrato->id, 'nro_cuota' => 1, 'fecha_cuota' => '2026-02-01', 'monto_bs' => 500, 'estado_cuota' => 'PENDIENTE']);
         $cobrador = Persona::create(['tipo_documento' => 'CI', 'numero_documento' => '9', 'primer_apellido' => 'Rojas', 'nombres' => 'Ana', 'tipo_persona' => 'PERSONAL', 'telefono_celular' => '7', 'correo_personal' => 'a@a.com']);
         $cuenta = CuentaBancaria::create(['banco_id' => Banco::create(['nombre' => 'BANCO UNION'])->id, 'numero_cuenta' => '111', 'moneda' => 'BOB']);
-        Cobranza::create(['contrato_id' => $contrato->id, 'cuota_id' => $cuota->id, 'concepto' => 'Mantenimiento', 'monto_facturado' => 500, 'cobrado_bs' => 300, 'fecha_cobro' => '2026-02-10', 'cuenta_bancaria_id' => $cuenta->id, 'cobrador_id' => $cobrador->id]);
+        $this->cobranzaAprobada(['contrato_id' => $contrato->id, 'cuota_id' => $cuota->id, 'concepto' => 'Mantenimiento', 'monto_facturado' => 500, 'cobrado_bs' => 300, 'fecha_cobro' => '2026-02-10', 'cuenta_bancaria_id' => $cuenta->id, 'cobrador_id' => $cobrador->id]);
 
         $grupo = GrupoBien::create(['codigo' => 'H', 'nombre' => 'HERRAMIENTAS', 'nivel' => 1]);
         Equipo::create(['codigo' => 'EQ-1', 'descripcion' => 'MOTOR', 'edificio_id' => $edificio->id, 'grupo_id' => $grupo->id]);

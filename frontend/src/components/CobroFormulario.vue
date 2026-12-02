@@ -27,7 +27,7 @@ const form = reactive({
   metodo_pago: c?.metodo_pago ?? 'EFECTIVO',
   monto: c ? Number(c.cobrado_bs) : props.cuota?.saldo,
   fecha_cobro: c?.fecha_cobro?.slice(0, 10) ?? hoy,
-  nro_recibo: c?.nro_recibo ?? '',
+  nro_talonario: c?.nro_talonario ?? '',
   nro_cheque: c?.nro_cheque ?? '',
   banco_cheque: c?.banco_cheque ?? '',
   nro_transferencia: c?.comprobante_deposito ?? '',
@@ -130,7 +130,7 @@ const verRespaldo = () => cobrador.verRespaldo(c.id).catch((e) => (mensaje.value
       <div v-if="listo" class="space-y-4 p-5">
         <div class="rounded-xl bg-emerald-50 p-4 text-center">
           <div class="text-3xl font-bold tabular-nums text-emerald-700">{{ bs(listo.cobrado_bs) }}</div>
-          <div class="mt-1 text-sm text-emerald-800">Factura N° {{ listo.nro_factura }} · Recibo {{ listo.nro_recibo || 'N° asignado por el sistema' }}</div>
+          <div class="mt-1 text-sm text-emerald-800">Factura N° {{ listo.nro_factura }} · el recibo oficial se numera cuando Tesorería lo apruebe</div>
           <div class="mt-1 text-xs text-emerald-700/80">Imprime el recibo, fírmalo y entrégaselo al cliente. Queda en “Recibos” para enviarlo a Tesorería.</div>
         </div>
         <div v-if="listo.faltantes?.length" class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -217,9 +217,9 @@ const verRespaldo = () => cobrador.verRespaldo(c.id).catch((e) => (mensaje.value
           </label>
         </div>
 
-        <label class="block text-sm">Nro. del recibo (talonario)
-          <input v-model.trim="form.nro_recibo" class="mt-1 w-full rounded-lg border-slate-300" placeholder="Si lo dejas vacío, el sistema lo numera" />
-          <span v-if="errores.nro_recibo" class="text-xs text-rose-600">{{ errores.nro_recibo }}</span>
+        <label class="block text-sm">Nro. del talonario (opcional)
+          <input v-model.trim="form.nro_talonario" class="mt-1 w-full rounded-lg border-slate-300" placeholder="Solo como referencia: el recibo oficial lo numera el sistema" />
+          <span v-if="errores.nro_talonario" class="text-xs text-rose-600">{{ errores.nro_talonario }}</span>
         </label>
 
         <details class="rounded-xl border border-slate-200 p-3 text-sm">

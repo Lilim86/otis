@@ -167,7 +167,7 @@ class CatalogoYRecibosApiTest extends TestCase
 
     public function test_el_recibo_muestra_el_cliente_y_el_edificio_del_contrato(): void
     {
-        $cobranza = Cobranza::create(['contrato_id' => $this->contrato->id, 'concepto' => 'Mantenimiento', 'monto_facturado' => 100, 'cobrado_bs' => 100, 'fecha_cobro' => '2026-11-13']);
+        $cobranza = $this->cobranzaAprobada(['contrato_id' => $this->contrato->id, 'concepto' => 'Mantenimiento', 'monto_facturado' => 100, 'cobrado_bs' => 100, 'fecha_cobro' => '2026-11-13']);
 
         $html = view('comprobantes.recibo', ['d' => app(ComprobanteService::class)->datos($cobranza, 'recibo')])->render();
 
@@ -182,7 +182,7 @@ class CatalogoYRecibosApiTest extends TestCase
     {
         $cuota = CuotaContrato::create(['contrato_id' => $this->contrato->id, 'nro_cuota' => $nro, 'fecha_cuota' => $fechaCuota, 'estado_cuota' => 'PENDIENTE', 'monto_bs' => 3000, 'concepto' => $concepto]);
 
-        return Cobranza::create(['contrato_id' => $this->contrato->id, 'cuota_id' => $cuota->id, 'concepto' => 'Pago por transferencia ref. TRX-1', 'monto_facturado' => $cobrado, 'cobrado_bs' => $cobrado, 'fecha_cobro' => '2026-10-26', 'comprobante_deposito' => 'TRX-1']);
+        return $this->cobranzaAprobada(['contrato_id' => $this->contrato->id, 'cuota_id' => $cuota->id, 'concepto' => 'Pago por transferencia ref. TRX-1', 'monto_facturado' => $cobrado, 'cobrado_bs' => $cobrado, 'fecha_cobro' => '2026-10-26', 'comprobante_deposito' => 'TRX-1']);
     }
 
     public function test_el_recibo_lleva_anio_completo_formato_boliviano_y_los_meses_que_cancela_la_cuota(): void

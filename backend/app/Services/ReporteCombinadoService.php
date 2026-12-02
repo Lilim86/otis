@@ -205,7 +205,8 @@ class ReporteCombinadoService
 
     private function reporteContratos(): array
     {
-        $filas = Contrato::with(['empresa', 'edificio', 'regional', 'cobranzas' => fn ($q) => $q->where('estado_registro', '!=', 'ANL')])
+        // Cobrado = solo cobranzas aprobadas (la misma regla del saldo único).
+        $filas = Contrato::with(['empresa', 'edificio', 'regional', 'cobranzas' => fn ($q) => $q->where('estado_registro', 'APR')])
             ->where('estado_registro', 'APR')->orderByDesc('fecha_inicio')->get()->map(function ($c) {
                 $cobrado = round((float) $c->cobranzas->sum('cobrado_bs'), 2);
 
@@ -505,7 +506,7 @@ class ReporteCombinadoService
 
     private function reporteCuentasBancarias(): array
     {
-        $cobrado = Cobranza::where('estado_registro', '!=', 'ANL')->groupBy('cuenta_bancaria_id')->selectRaw('cuenta_bancaria_id, sum(cobrado_bs) as bs, sum(cobrado_usd) as usd, count(*) as n')->get()->keyBy('cuenta_bancaria_id');
+        $cobrado = Cobranza::where('estado_registro', 'APR')->groupBy('cuenta_bancaria_id')->selectRaw('cuenta_bancaria_id, sum(cobrado_bs) as bs, sum(cobrado_usd) as usd, count(*) as n')->get()->keyBy('cuenta_bancaria_id');
 
         $filas = CuentaBancaria::with('banco')->get()->map(fn ($c) => [
             'banco' => $c->banco?->nombre, 'cuenta' => $c->numero_cuenta, 'moneda' => $c->moneda, 'cobros' => (int) ($cobrado[$c->id]->n ?? 0),

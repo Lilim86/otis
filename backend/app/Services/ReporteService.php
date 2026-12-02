@@ -100,7 +100,7 @@ class ReporteService
     private function facturasPorCobrar(int $gestion, ?int $regionalId): array
     {
         return Cobranza::with(['contrato.empresa', 'contrato.regional'])
-            ->whereNotNull('nro_factura')->where('estado_registro', '!=', 'ANL')
+            ->whereNotNull('nro_factura')->where('estado_registro', 'APR')
             ->whereYear('fecha_cobro', $gestion)
             ->whereHas('contrato', fn ($q) => $q->when($regionalId, fn ($q) => $q->where('regional_id', $regionalId)))
             ->get()

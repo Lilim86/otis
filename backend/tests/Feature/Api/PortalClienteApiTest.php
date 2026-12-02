@@ -162,7 +162,9 @@ class PortalClienteApiTest extends TestCase
         // Lo que está en verificación ya no queda disponible para pagar otra vez.
         $this->pagar($this->pago(['nro_transaccion' => 'TRX-0002', 'monto_bs' => 2500]))->assertUnprocessable()->assertJsonValidationErrors('monto_bs');
         $this->pagar($this->pago(['nro_transaccion' => 'TRX-0002', 'monto_bs' => 2000]))->assertCreated();
-        $this->assertEquals(0, $this->getJson('/api/portal/cuotas')->json('data.0.saldo'));
+        // Lo que debe sigue siendo 3000 hasta que se confirme; lo que puede pagar ya es 0.
+        $cuota = $this->getJson('/api/portal/cuotas')->json('data.0');
+        $this->assertEquals([3000, 0], [$cuota['saldo'], $cuota['disponible']]);
         $this->getJson('/api/portal/pagos')->assertJsonCount(2, 'data');
     }
 

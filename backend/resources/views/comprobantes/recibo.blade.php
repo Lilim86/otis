@@ -53,7 +53,7 @@
                 <tr><td class="et centro" style="text-decoration:underline">Versión</td><td class="centro">{{ $r['version'] }}</td></tr>
             </table>
             <table class="marco" style="margin-top:3px">
-                <tr><td class="et centro" width="40%" style="height:20px">{{ $d['emisor']['ciudad'] }}.</td><td class="centro"><span class="nro">Nº {{ $d['numero'] ?? '' }}</span></td></tr>
+                <tr><td class="et centro" width="40%" style="height:20px">{{ $d['emisor']['ciudad'] }}.</td><td class="centro"><span class="nro">Nº {{ $d['numero'] ?? '' }}</span>@if(! empty($d['talonario']))<br><span style="font-size:7px">Ref. talonario {{ $d['talonario'] }}</span>@endif</td></tr>
             </table>
             <table class="marco" style="margin-top:3px">
                 <tr>

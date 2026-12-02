@@ -44,11 +44,19 @@ class ComprobanteService
 
     public const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
 
+    /** El recibo lleva el correlativo único del sistema (se asigna al aprobar la cobranza). */
     public function numero(Cobranza $c, string $tipo): string
     {
         return $tipo === 'factura'
             ? ($c->nro_factura ?: (string) $c->id)
-            : ($c->nro_recibo ?: str_pad((string) $c->id, 8, '0', STR_PAD_LEFT));
+            : ($c->nro_recibo ?: app(CobranzaService::class)->numerar($c));
+    }
+
+    /** Factura, recibo oficial y envío por correo existen solo para cobranzas aprobadas (APR). */
+    public static function exigirAprobada(Cobranza $c): void
+    {
+        abort_if($c->estado_registro === 'ANL', 422, 'La cobranza está anulada: no tiene factura ni recibo.');
+        abort_unless($c->estado_registro === 'APR', 422, 'La factura y el recibo oficial se emiten cuando la cobranza está aprobada.');
     }
 
     /** Código del cliente que va en la factura y el recibo. */
@@ -59,6 +67,7 @@ class ComprobanteService
 
     public function datos(Cobranza $c, string $tipo): array
     {
+        self::exigirAprobada($c);
         $c->loadMissing(['contrato.empresa', 'contrato.edificio', 'cuota', 'cuentaBancaria.banco', 'cobrador']);
         $empresa = $c->contrato?->empresa;
         $edificio = $c->contrato?->edificio;
@@ -102,14 +111,17 @@ class ComprobanteService
         return $base + [
             'fecha' => Carbon::parse($c->fecha_cobro),
             'suma_letras' => NumeroLetras::moneda($monto, 'Bolivianos'),
-            // El cobrador dice el método; en las cobranzas cargadas en la oficina se deduce del depósito.
+            // Toda cobranza guarda su forma de pago (obs. 32): siempre queda marcada una casilla.
             'forma' => [
-                'efectivo' => $c->metodo_pago ? $c->metodo_pago === 'EFECTIVO' : ! $c->comprobante_deposito && ! $c->cuenta_bancaria_id,
+                'efectivo' => $c->metodo_pago === 'EFECTIVO',
                 'qr' => $c->metodo_pago === 'QR' ? ($c->comprobante_deposito ?: 'X') : null,
-                'cheque' => $c->nro_cheque,
-                'banco' => $c->metodo_pago === 'CHEQUE' ? $c->banco_cheque : ($c->cuentaBancaria?->banco?->sigla ?: $c->cuentaBancaria?->banco?->nombre),
-                'transferencia' => $c->metodo_pago === 'QR' ? null : $c->comprobante_deposito,
+                'cheque' => $c->metodo_pago === 'CHEQUE' ? ($c->nro_cheque ?: 'X') : null,
+                'banco' => $c->metodo_pago === 'CHEQUE' ? $c->banco_cheque : ($c->metodo_pago === 'EFECTIVO' ? null : ($c->cuentaBancaria?->banco?->sigla ?: $c->cuentaBancaria?->banco?->nombre)),
+                'transferencia' => $c->metodo_pago === 'TRANSFERENCIA' ? ($c->comprobante_deposito ?: 'X') : null,
             ],
+            'metodo' => config('sofia.metodos_pago')[$c->metodo_pago] ?? $c->metodo_pago,
+            // Número del talonario físico, si el cobrador usó uno: solo como referencia.
+            'talonario' => $c->nro_talonario,
             // El ejecutivo de cobranzas que firma el recibo.
             'cobrador' => $c->cobrador?->nombre_completo,
             // QR de verificación: con él se coteja el recibo impreso contra el sistema.
@@ -195,7 +207,7 @@ class ComprobanteService
                 'modelo' => true, 'emisor' => $emisor, 'numero' => null, 'fecha' => null,
                 'cliente' => ['nombre' => null, 'nit' => null, 'codigo' => null, 'edificio' => null, 'direccion' => null],
                 'contrato' => null, 'total' => null, 'total_letras' => null, 'suma_letras' => null,
-                'forma' => ['efectivo' => false, 'qr' => null, 'cheque' => null, 'banco' => null, 'transferencia' => null],
+                'forma' => ['efectivo' => false, 'qr' => null, 'cheque' => null, 'banco' => null, 'transferencia' => null], 'metodo' => null, 'talonario' => null,
                 'pago_total' => null, 'servicio' => null, 'gestion' => null, 'meses' => [], 'cobrador' => null, 'verificacion' => null,
             ];
         }

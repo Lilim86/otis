@@ -27,22 +27,25 @@ class CobradorService
     /** Situaciones en las que el cobrador todavía puede corregir o borrar su cobro. */
     public const EDITABLES = ['PENDIENTE', 'OBSERVADO'];
 
-    public function __construct(private UbicacionResolver $ubicacion) {}
+    public function __construct(
+        private UbicacionResolver $ubicacion,
+        private SaldoClienteService $saldos,
+        private CobranzaService $cobranzas,
+    ) {}
 
     // ------------------------------------------------------------------ ruta
 
     /** Edificios del cobrador con lo que tiene por cobrar, en el orden de la ruta óptima desde la oficina. */
     public function ruta(int $cobradorId): array
     {
-        $hasta = today()->addDays(self::DIAS_ANTICIPO);
-
         $edificios = Edificio::where('cobrador_id', $cobradorId)->where('estado', true)
-            ->with(['empresa', 'equipos', 'contactoCobranzas', 'contratos' => fn ($q) => $q->where('estado_registro', 'APR')->with([
-                'cuotas' => fn ($c) => $c->where('estado_cuota', '!=', 'COBRADA')->whereDate('fecha_cuota', '<=', $hasta)->orderBy('fecha_cuota')
-                    ->withSum(['cobranzas as ya_cobrado' => fn ($q) => $q->where('estado_registro', '!=', 'ANL')], 'cobrado_bs'),
-            ])])
-            ->orderBy('denominacion')->get()
-            ->map(fn (Edificio $e) => $this->parada($e));
+            ->with(['empresa', 'equipos', 'contactoCobranzas'])->orderBy('denominacion')->get();
+
+        // Saldo único (SaldoClienteService): el mismo del panel, del portal del cliente y del análisis.
+        $cuotas = $edificios->isEmpty() ? collect() : $this->saldos->cuotas(['edificio_ids' => $edificios->pluck('id')->all()]);
+        $porEdificio = $cuotas->groupBy('edificio_id');
+        $edificios = $edificios->map(fn (Edificio $e) => $this->parada($e, $porEdificio[$e->id] ?? collect()));
+        $cartera = SaldoClienteService::totales($cuotas);
 
         $conCobro = $edificios->filter(fn ($e) => $e['por_cobrar'] > 0);
         $ubicados = $conCobro->filter(fn ($e) => $e['latitud'] !== null)->values();
@@ -61,26 +64,32 @@ class CobradorService
             'resumen' => [
                 'edificios' => $edificios->count(),
                 'por_visitar' => $paradas->count(),
+                // Lo que se puede cobrar en esta ruta (cuotas vencidas y las que vencen en los próximos días).
                 'por_cobrar' => round($paradas->sum('por_cobrar'), 2),
-                'vencido' => round($paradas->sum('vencido'), 2),
+                // Saldo de la cartera del cobrador, con la misma regla que el resto del sistema.
+                'vencido' => $cartera['vencido'],
+                'por_vencer' => $cartera['por_vencer'],
+                'saldo_total' => $cartera['por_cobrar'],
+                'en_tramite' => $cartera['en_tramite'],
                 'km' => round($km, 1),
                 'minutos' => RutasService::minutos($km, $orden->count()),
             ],
         ];
     }
 
-    private function parada(Edificio $e): array
+    /** @param Collection<int, array> $saldos cuotas del edificio con su saldo (SaldoClienteService) */
+    private function parada(Edificio $e, Collection $saldos): array
     {
         $u = $this->ubicacion->de($e);
-        $cuotas = $e->contratos->flatMap(fn ($contrato) => $contrato->cuotas->map(function (CuotaContrato $c) use ($contrato) {
-            $saldo = round((float) $c->monto_bs - (float) $c->ya_cobrado, 2);
+        $hasta = today()->addDays(self::DIAS_ANTICIPO)->toDateString();
+        $totales = SaldoClienteService::totales($saldos);
 
-            return [
-                'id' => $c->id, 'nro_cuota' => $c->nro_cuota, 'concepto' => $c->concepto, 'fecha' => $c->fecha_cuota->toDateString(),
-                'monto' => (float) $c->monto_bs, 'saldo' => $saldo, 'vencida' => $c->fecha_cuota->lt(today()),
-                'contrato' => $contrato->codigo_contrato ?? "#{$contrato->id}", 'tipo_sugerido' => self::tipoSugerido($c->concepto),
-            ];
-        }))->filter(fn ($c) => $c['saldo'] > 0)->values();
+        // A cobrar en la visita: lo vencido y lo que vence pronto, menos lo que ya está en trámite.
+        $cuotas = $saldos->filter(fn ($s) => $s['disponible'] > 0 && $s['fecha'] <= $hasta)->map(fn ($s) => [
+            'id' => $s['id'], 'nro_cuota' => $s['cuota']->nro_cuota, 'concepto' => $s['cuota']->concepto, 'fecha' => $s['fecha'],
+            'monto' => $s['monto'], 'saldo' => $s['disponible'], 'vencida' => $s['vencida'],
+            'contrato' => $s['cuota']->contrato->codigo_contrato ?? "#{$s['contrato_id']}", 'tipo_sugerido' => self::tipoSugerido($s['cuota']->concepto),
+        ])->values();
         $contacto = $e->contactoCobranzas;
 
         return [
@@ -93,7 +102,7 @@ class CobradorService
             'equipos' => $e->equipos->map(fn ($q) => trim("{$q->descripcion} ".($q->paradas ? "· {$q->paradas} paradas" : '')))->values(),
             'cuotas' => $cuotas,
             'por_cobrar' => round($cuotas->sum('saldo'), 2),
-            'vencido' => round($cuotas->where('vencida', true)->sum('saldo'), 2),
+            'vencido' => $totales['vencido'],
         ];
     }
 
@@ -147,10 +156,8 @@ class CobradorService
             $cobranza->forceFill(['situacion_tesoreria' => 'PENDIENTE'])->save();
             $this->guardarRespaldo($cobranza, $respaldo);
 
-            // Con la factura emitida, la cuota deja de estar solo "pendiente".
-            if ($cuota->estado_cuota === 'PENDIENTE') {
-                $cuota->update(['estado_cuota' => 'FACTURADA']);
-            }
+            // Con un cobro en trámite, la cuota deja de estar solo "pendiente" (pero no queda cobrada hasta que se apruebe).
+            $this->cobranzas->recalcularCuota($cuota);
 
             return $cobranza;
         });
@@ -261,10 +268,7 @@ class CobradorService
             $cuota = $cobranza->cuota;
             $this->borrarRespaldo($cobranza);
             $cobranza->delete();
-
-            if ($cuota && $cuota->estado_cuota === 'FACTURADA' && ! $cuota->cobranzas()->where('estado_registro', '!=', 'ANL')->exists()) {
-                $cuota->update(['estado_cuota' => 'PENDIENTE']);
-            }
+            $this->cobranzas->recalcularCuota($cuota);
         });
     }
 
@@ -301,7 +305,8 @@ class CobradorService
             'cobrado_bs' => $datos['monto'],
             'fecha_cobro' => $datos['fecha_cobro'],
             'fecha_facturacion' => $datos['fecha_cobro'],
-            'nro_recibo' => $datos['nro_recibo'] ?? null,
+            // El recibo oficial lo numera el sistema al aprobarse; el del talonario físico es solo una referencia.
+            'nro_talonario' => $datos['nro_talonario'] ?? null,
             // Solo se guarda lo que corresponde al método elegido.
             'nro_cheque' => $metodo === 'CHEQUE' ? $datos['nro_cheque'] : null,
             'banco_cheque' => $metodo === 'CHEQUE' ? $datos['banco_cheque'] : null,
@@ -365,25 +370,21 @@ class CobradorService
         }
 
         return DB::transaction(function () use ($cobranza, $cuentaBancariaId, $revisor) {
-            $nroRecibo = app(ComprobanteService::class)->numero($cobranza, 'recibo');
-            if (IngresoTesoreria::withTrashed()->where('nro_recibo', $nroRecibo)->exists()) {
-                throw ValidationException::withMessages(['nro_recibo' => "Ya hay un ingreso con el recibo {$nroRecibo}. Observa el cobro para que el cobrador corrija el número."]);
-            }
+            // Aprobada: recibe el número del correlativo único y, si cubre la cuota, la deja cobrada.
+            $this->cobranzas->aprobar($cobranza);
 
             $ingreso = IngresoTesoreria::create([
-                'tipo' => 'RECIBO_OFICIAL', 'nro_recibo' => $nroRecibo, 'fecha' => $cobranza->fecha_cobro,
+                'tipo' => 'RECIBO_OFICIAL', 'nro_recibo' => $cobranza->nro_recibo, 'fecha' => $cobranza->fecha_cobro,
                 'cuenta_bancaria_id' => $cuentaBancariaId, 'cobranza_id' => $cobranza->id, 'monto_bs' => $cobranza->cobrado_bs,
                 'concepto' => mb_substr("{$cobranza->concepto} · {$cobranza->contrato?->edificio?->denominacion}", 0, 255),
             ]);
             $ingreso->forceFill(['estado_registro' => 'APR'])->save();
 
             $cobranza->forceFill([
-                'situacion_tesoreria' => 'APROBADO', 'estado_registro' => 'APR', 'estado' => true,
+                'situacion_tesoreria' => 'APROBADO',
                 'cuenta_bancaria_id' => $cobranza->cuenta_bancaria_id ?? $cuentaBancariaId,
                 'revisado_en' => now(), 'revisado_por' => $revisor->id, 'observacion_tesoreria' => null,
             ])->save();
-
-            $this->cerrarCuotaSiCorresponde($cobranza->cuota);
 
             return $cobranza;
         });
@@ -397,20 +398,5 @@ class CobradorService
         $cobranza->forceFill(['situacion_tesoreria' => 'OBSERVADO', 'observacion_tesoreria' => $motivo, 'revisado_en' => now(), 'revisado_por' => $revisor->id])->save();
 
         return $cobranza;
-    }
-
-    /** La cuota queda cobrada solo con lo aprobado: lo cargado en la oficina o lo que Tesorería ya aceptó. */
-    private function cerrarCuotaSiCorresponde(?CuotaContrato $cuota): void
-    {
-        if (! $cuota || $cuota->estado_cuota === 'COBRADA') {
-            return;
-        }
-
-        $aprobado = (float) $cuota->cobranzas()->where('estado_registro', '!=', 'ANL')
-            ->where(fn ($q) => $q->whereNull('situacion_tesoreria')->orWhere('situacion_tesoreria', 'APROBADO'))->sum('cobrado_bs');
-
-        if ($aprobado > 0 && $aprobado >= (float) $cuota->monto_bs - 0.001) {
-            $cuota->update(['estado_cuota' => 'COBRADA']);
-        }
     }
 }

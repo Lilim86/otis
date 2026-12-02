@@ -144,7 +144,7 @@ class IngenieriaApiTest extends TestCase
         foreach ([[$puntual, 0], [$atrasado, 45]] as [$contrato, $atraso]) {
             foreach (range(1, 5) as $n) {
                 $cuota = CuotaContrato::create(['contrato_id' => $contrato->id, 'nro_cuota' => $n, 'fecha_cuota' => today()->subMonths(6 - $n)->subDays(50)->toDateString(), 'monto_bs' => 1000]);
-                Cobranza::create(['contrato_id' => $contrato->id, 'cuota_id' => $cuota->id, 'concepto' => 'Cuota', 'monto_facturado' => 1000, 'cobrado_bs' => 1000, 'fecha_cobro' => $cuota->fecha_cuota->copy()->addDays($atraso)->toDateString()]);
+                $this->cobranzaAprobada(['contrato_id' => $contrato->id, 'cuota_id' => $cuota->id, 'concepto' => 'Cuota', 'monto_facturado' => 1000, 'cobrado_bs' => 1000, 'fecha_cobro' => $cuota->fecha_cuota->copy()->addDays($atraso)->toDateString()]);
             }
         }
         Sanctum::actingAs($this->admin);

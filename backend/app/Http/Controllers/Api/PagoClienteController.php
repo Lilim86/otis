@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Models\Cobranza;
 use App\Models\CuentaBancaria;
 use App\Models\PagoCliente;
+use App\Services\CobranzaService;
 use App\Services\NotificacionesClienteService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
@@ -74,8 +75,10 @@ class PagoClienteController extends CrudController
             // El comprobante del cliente queda como respaldo del cobro.
             $cobranza->forceFill(['respaldo_path' => $pago->comprobante_path, 'respaldo_nombre' => $pago->comprobante_nombre])->save();
 
+            // Pago verificado = cobranza aprobada: recibe su número de recibo y, si cubre la cuota, la cierra.
+            app(CobranzaService::class)->aprobar($cobranza->refresh());
+
             $pago->forceFill(['cobranza_id' => $cobranza->id])->save();
-            $pago->cuota?->actualizarPorCobros();
         });
 
         app(NotificacionesClienteService::class)->pagoResuelto($pago->fresh(), true);
@@ -83,18 +86,29 @@ class PagoClienteController extends CrudController
         return $this->recurso($pago->fresh());
     }
 
-    /** Rechaza el pago (no se encontró la transferencia, monto distinto, etc.). El cliente ve el motivo. */
+    /**
+     * En verificación (REG): rechaza el pago (no se encontró la transferencia, monto distinto, etc.).
+     * Ya confirmado (APR): lo anula, y en la misma transacción anula su cobranza y reabre la cuota.
+     * En los dos casos el cliente ve el motivo.
+     */
     public function anular(string $id)
     {
         $pago = $this->buscarRegistro($id);
         $motivo = request()->validate(['motivo_rechazo' => ['required', 'string', 'max:500']])['motivo_rechazo'];
+        $confirmado = $pago->estado_registro === 'APR';
 
         DB::transaction(function () use ($pago, $motivo) {
+            if ($pago->cobranza && $pago->cobranza->estado_registro !== 'ANL') {
+                app(CobranzaService::class)->anular($pago->cobranza);
+            }
             $pago->anularRegistro();
             $pago->forceFill(['motivo_rechazo' => $motivo])->save();
         });
 
-        app(NotificacionesClienteService::class)->pagoResuelto($pago->fresh(), false);
+        // Un pago que ya estaba confirmado no se «rechaza»: el aviso al cliente solo sale al rechazar uno en verificación.
+        if (! $confirmado) {
+            app(NotificacionesClienteService::class)->pagoResuelto($pago->fresh(), false);
+        }
 
         return $this->recurso($pago->fresh());
     }

@@ -45,7 +45,7 @@ class CobradorController extends Controller
         $datos = $this->validar($request, null);
         $cobranza = $this->servicio->registrar($request->user(), $datos, $request->file('respaldo'));
 
-        return response()->json(['message' => 'Cobro registrado. Ya puedes imprimir su recibo y su factura.', 'data' => $this->cargar($cobranza)], 201);
+        return response()->json(['message' => 'Cobro registrado. La factura y el recibo oficial salen cuando Tesorería lo apruebe.', 'data' => $this->cargar($cobranza)], 201);
     }
 
     public function actualizar(Request $request, string $id): JsonResponse
@@ -117,7 +117,8 @@ class CobradorController extends Controller
             'metodo_pago' => ['required', Rule::in(array_keys(config('sofia.metodos_pago')))],
             'monto' => ['required', 'numeric', 'min:0.01', 'max:9999999'],
             'fecha_cobro' => ['required', 'date', 'before_or_equal:today', 'after_or_equal:'.today()->subDays(60)->toDateString()],
-            'nro_recibo' => ['nullable', 'string', 'max:40'],
+            // Número del talonario físico (referencia): el recibo oficial lo numera el sistema.
+            'nro_talonario' => ['nullable', 'string', 'max:40'],
             'factura_a_nombre' => ['nullable', 'string', 'max:255'],
             'nit_facturado' => ['nullable', 'string', 'max:30'],
             'nro_cheque' => [Rule::requiredIf($metodo === 'CHEQUE'), 'nullable', 'string', 'max:30'],

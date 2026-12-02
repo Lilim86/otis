@@ -292,7 +292,7 @@ class ModulosSofiaApiTest extends TestCase
         $contrato = $this->contrato();
         $otro = $this->contrato('20202-0');
         $cuota = CuotaContrato::create(['contrato_id' => $contrato->id, 'nro_cuota' => 1, 'fecha_cuota' => '2026-02-01', 'monto_bs' => 500]);
-        $base = ['contrato_id' => $contrato->id, 'cuota_id' => $cuota->id, 'concepto' => '1RA CUOTA', 'monto_facturado' => 500, 'fecha_cobro' => '2026-02-10'];
+        $base = ['contrato_id' => $contrato->id, 'cuota_id' => $cuota->id, 'concepto' => '1RA CUOTA', 'monto_facturado' => 500, 'fecha_cobro' => '2026-02-10', 'metodo_pago' => 'TRANSFERENCIA'];
 
         // Una cuota de otro contrato se rechaza.
         $ajena = CuotaContrato::create(['contrato_id' => $otro->id, 'nro_cuota' => 1, 'fecha_cuota' => '2026-02-01', 'monto_bs' => 5]);
@@ -303,9 +303,11 @@ class ModulosSofiaApiTest extends TestCase
         $this->assertSame('FACTURADA', $cuota->fresh()->estado_cuota);
 
         $this->putJson("/api/cobranzas/{$id}", $base + ['nro_factura' => 'F-100', 'cobrado_bs' => 500, 'comprobante_deposito' => 'D-1'])->assertOk();
-        $this->assertSame('COBRADA', $cuota->fresh()->estado_cuota);
+        // Sin aprobar, lo cobrado está en trámite: la cuota no se da por cobrada (obs. 30).
+        $this->assertSame('FACTURADA', $cuota->fresh()->estado_cuota);
 
         $this->postJson("/api/cobranzas/{$id}/aprobar")->assertOk()->assertJsonPath('data.estado_registro', 'APR');
+        $this->assertSame('COBRADA', $cuota->fresh()->estado_cuota);
         $this->postJson("/api/cobranzas/{$id}/baja")->assertUnprocessable(); // cobranzas no usa alta/baja
         $this->assertNotNull(Cobranza::find($id));
     }

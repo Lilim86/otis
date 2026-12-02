@@ -47,15 +47,18 @@ export const financiero = [
     titulo: 'Seguimiento de cobranzas',
     servicio: cobranzas,
     aprobacion: true,
+    // Una cobranza aprobada es dinero cobrado: no se edita ni se borra, se anula (y su cuota se reabre).
+    bloquearAprobados: true,
+    usaEstado: false,
     cabecera: ModelosComprobante,
-    // Facturas y recibos en PDF; también se mandan al correo del cliente.
+    // Facturas, recibos oficiales y envío por correo: solo para cobranzas aprobadas.
     accionesFila: [
-      { etiqueta: 'Recibo', permiso: 'comprobantes.ver', visible: (f) => f.estado_registro !== 'ANL' && Number(f.cobrado_bs) > 0, ejecutar: (f) => comprobantes.ver(f.id, 'recibo') },
-      { etiqueta: 'Factura', permiso: 'comprobantes.ver', visible: (f) => f.estado_registro !== 'ANL', ejecutar: (f) => comprobantes.ver(f.id, 'factura') },
+      { etiqueta: 'Recibo', permiso: 'comprobantes.ver', visible: (f) => f.estado_registro === 'APR' && Number(f.cobrado_bs) > 0, ejecutar: (f) => comprobantes.ver(f.id, 'recibo') },
+      { etiqueta: 'Factura', permiso: 'comprobantes.ver', visible: (f) => f.estado_registro === 'APR', ejecutar: (f) => comprobantes.ver(f.id, 'factura') },
       {
         etiqueta: 'Enviar por correo',
         permiso: 'comprobantes.crear',
-        visible: (f) => f.estado_registro !== 'ANL',
+        visible: (f) => f.estado_registro === 'APR',
         async ejecutar(f) {
           const tipo = window.prompt('¿Qué enviar? Escribe "recibo" o "factura"', Number(f.cobrado_bs) > 0 ? 'recibo' : 'factura')?.trim().toLowerCase()
           if (!tipo) return
@@ -74,6 +77,7 @@ export const financiero = [
       { clave: 'monto_facturado', etiqueta: 'Facturado', valor: (f) => bs(f.monto_facturado) },
       { clave: 'cobrado_bs', etiqueta: 'Cobrado', valor: (f) => bs(f.cobrado_bs) },
       { clave: 'metodo_pago', etiqueta: 'Forma de pago', catalogo: 'metodos_pago' },
+      { clave: 'nro_recibo', etiqueta: 'Recibo N°', valor: (f) => f.nro_recibo ?? (f.estado_registro === 'REG' ? 'Al aprobar' : '—') },
       { clave: 'cobrador', etiqueta: 'Cobrador', valor: (f) => (f.cobrador ? `${f.cobrador.primer_apellido ?? ''} ${f.cobrador.nombres ?? ''}`.trim() : '—') },
     ],
     filtros: [],
@@ -133,12 +137,13 @@ export const financiero = [
           { clave: 'monto_facturado', etiqueta: 'Monto facturado (Bs)', tipo: 'numero', requerido: true },
           { clave: 'cobrado_bs', etiqueta: 'Cobrado (Bs)', tipo: 'numero' },
           { clave: 'fecha_cobro', etiqueta: 'Fecha de cobro', tipo: 'fecha', requerido: true },
-          { clave: 'metodo_pago', etiqueta: 'Forma de pago', tipo: 'select', catalogo: 'metodos_pago' },
+          { clave: 'metodo_pago', etiqueta: 'Forma de pago', tipo: 'select', catalogo: 'metodos_pago', requerido: true, defecto: 'EFECTIVO' },
           { clave: 'cuenta_bancaria_id', etiqueta: 'Cuenta bancaria (QR o transferencia)', tipo: 'select', remoto: { servicio: 'cuentasBancarias', texto: 'numero_cuenta' } },
           { clave: 'nro_cheque', etiqueta: 'Nro. de cheque' },
           { clave: 'banco_cheque', etiqueta: 'Banco del cheque' },
           { clave: 'nro_factura', etiqueta: 'Nro. de factura' },
-          { clave: 'nro_recibo', etiqueta: 'Nro. de recibo' },
+          // El número del recibo oficial lo da el sistema al aprobar; aquí solo la referencia del talonario físico.
+          { clave: 'nro_talonario', etiqueta: 'Nro. del talonario (referencia, opcional)' },
           { clave: 'comprobante_deposito', etiqueta: 'Nro. de operación (QR / transferencia)' },
         ],
       },
@@ -151,8 +156,11 @@ export const financiero = [
     aprobacion: true,
     sinFormulario: true,
     accionesFila: [{ etiqueta: 'Ver comprobante', permiso: 'pagos-clientes.ver', visible: (f) => !!f.comprobante_nombre, ejecutar: (f) => comprobantePagoCliente(f.id) }],
-    etiquetas: { aprobar: 'Confirmar', anular: 'Rechazar' },
-    pedirMotivo: 'Motivo del rechazo (el cliente lo verá):',
+    // En verificación se «rechaza»; ya confirmado se «anula»: se anula su cobranza y la cuota vuelve a quedar pendiente.
+    etiquetas: { aprobar: 'Confirmar', anular: (f) => (f.estado_registro === 'APR' ? 'Anular' : 'Rechazar') },
+    pedirMotivo: (f) => (f.estado_registro === 'APR'
+      ? 'Anular un pago confirmado anula su cobranza y reabre la cuota. Motivo (el cliente lo verá):'
+      : 'Motivo del rechazo (el cliente lo verá):'),
     busqueda: 'Buscar por nro. de transacción o banco',
     columnas: [
       { clave: 'fecha_pago', etiqueta: 'Fecha', valor: (f) => fecha(f.fecha_pago) },

@@ -52,7 +52,7 @@ const hoy = new Date().toISOString().slice(0, 10)
 
 function pagar(c) {
   cuotaElegida.value = c
-  Object.assign(form, { metodo_pago: 'QR', monto_bs: c.saldo, fecha_pago: hoy, nro_transaccion: '', banco_origen: '', observacion: '' })
+  Object.assign(form, { metodo_pago: 'QR', monto_bs: c.disponible, fecha_pago: hoy, nro_transaccion: '', banco_origen: '', observacion: '' })
   errores.value = {}
   archivo.value = null
 }
@@ -64,7 +64,7 @@ function elegirArchivo(e) {
 function validar() {
   const e = {}
   if (!(Number(form.monto_bs) > 0)) e.monto_bs = 'Escribe un monto mayor a cero.'
-  else if (Number(form.monto_bs) > cuotaElegida.value.saldo) e.monto_bs = `El saldo de la cuota es ${bs(cuotaElegida.value.saldo)}.`
+  else if (Number(form.monto_bs) > cuotaElegida.value.disponible) e.monto_bs = `Puedes pagar hasta ${bs(cuotaElegida.value.disponible)} de esta cuota.`
   if (!form.fecha_pago) e.fecha_pago = 'Indica la fecha del pago.'
   else if (form.fecha_pago > hoy) e.fecha_pago = 'La fecha no puede ser futura.'
   if (!/^[A-Za-z0-9\-/ ]{4,60}$/.test(form.nro_transaccion)) e.nro_transaccion = 'Escribe el número de operación (mínimo 4 caracteres, solo letras, números y guiones).'
@@ -97,6 +97,7 @@ const chip = {
   EN_VERIFICACION: ['En verificación', 'bg-amber-100 text-amber-800'],
   CONFIRMADO: ['Confirmado', 'bg-emerald-100 text-emerald-800'],
   RECHAZADO: ['Rechazado', 'bg-red-100 text-red-800'],
+  ANULADO: ['Anulado', 'bg-slate-200 text-slate-700'],
 }
 </script>
 
@@ -135,7 +136,7 @@ const chip = {
             <td class="px-4 py-2 text-right">{{ bs(c.monto_bs) }}</td>
             <td class="px-4 py-2 text-right">{{ bs(c.cobrado_bs) }}<div v-if="c.en_verificacion_bs" class="text-xs text-amber-700">+ {{ bs(c.en_verificacion_bs) }} en verificación</div></td>
             <td class="px-4 py-2 text-right font-semibold">{{ c.estado_cuota === 'COBRADA' ? 'Pagada' : bs(c.saldo) }}</td>
-            <td class="px-4 py-2 text-right"><button v-if="c.saldo > 0" class="rounded bg-marca-900 px-3 py-1 text-xs font-medium text-white hover:bg-marca-700" @click="pagar(c)">Pagar</button></td>
+            <td class="px-4 py-2 text-right"><button v-if="c.disponible > 0" class="rounded bg-marca-900 px-3 py-1 text-xs font-medium text-white hover:bg-marca-700" @click="pagar(c)">Pagar</button></td>
           </tr>
         </tbody>
       </table>
@@ -167,7 +168,7 @@ const chip = {
         <tbody class="divide-y divide-slate-100">
           <tr v-if="!recibos.length"><td colspan="6" class="px-4 py-8 text-center text-slate-400">Aún no tienes recibos.</td></tr>
           <tr v-for="r in recibos" :key="r.id">
-            <td class="px-4 py-2 font-mono">N° {{ r.numero }}</td>
+            <td class="px-4 py-2 font-mono">N° {{ r.numero }}<div v-if="r.nro_talonario" class="text-xs font-sans text-slate-400">Talonario {{ r.nro_talonario }}</div></td>
             <td class="px-4 py-2">{{ fecha(r.fecha) }}</td>
             <td class="px-4 py-2">{{ r.contrato }}<span v-if="r.nro_cuota" class="text-slate-500"> · cuota {{ r.nro_cuota }}</span><div class="text-xs text-slate-400">{{ r.edificio }}</div></td>
             <td class="px-4 py-2">{{ METODO_COBRO[r.metodo_pago] ?? '—' }}</td>
@@ -182,7 +183,7 @@ const chip = {
     <div v-if="cuotaElegida" class="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-black/50 p-4" @mousedown.self="cuotaElegida = null">
       <form class="my-8 w-full max-w-lg rounded-xl bg-white p-6 shadow-xl" novalidate @submit.prevent="enviar">
         <h2 class="font-display text-xl font-semibold text-marca-900">Pagar cuota</h2>
-        <p class="text-sm text-slate-500">Cuota {{ cuotaElegida.nro_cuota }} · {{ cuotaElegida.contrato }} · saldo {{ bs(cuotaElegida.saldo) }}</p>
+        <p class="text-sm text-slate-500">Cuota {{ cuotaElegida.nro_cuota }} · {{ cuotaElegida.contrato }} · saldo {{ bs(cuotaElegida.saldo) }}<span v-if="cuotaElegida.disponible < cuotaElegida.saldo"> · puedes pagar {{ bs(cuotaElegida.disponible) }}</span></p>
 
         <div class="mt-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Forma de pago">
           <button v-for="(texto, codigo) in METODOS" :key="codigo" type="button" role="radio" :aria-checked="form.metodo_pago === codigo"

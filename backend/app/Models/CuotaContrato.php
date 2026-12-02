@@ -46,17 +46,21 @@ class CuotaContrato extends Auditable
         return $this->hasMany(Cobranza::class, 'cuota_id');
     }
 
-    /** Total ya cobrado de la cuota (sin contar cobranzas anuladas). */
+    /** Total cobrado de la cuota: solo cuentan las cobranzas aprobadas (APR). */
     public function cobrado(): float
     {
-        return (float) $this->cobranzas()->where('estado_registro', '!=', 'ANL')->sum('cobrado_bs');
+        return (float) $this->cobranzas()->where('estado_registro', 'APR')->sum('cobrado_bs');
     }
 
-    /** Si lo cobrado cubre el monto, la cuota pasa a COBRADA. */
+    /** Lo cobrado que todavía no se aprueba (cobranzas en REG): no es saldo pagado, pero ya no se puede volver a cobrar. */
+    public function enTramite(): float
+    {
+        return (float) $this->cobranzas()->where('estado_registro', 'REG')->sum('cobrado_bs');
+    }
+
+    /** Recalcula el estado de la cuota con lo aprobado (ver CobranzaService::recalcularCuota). */
     public function actualizarPorCobros(): void
     {
-        if ($this->estado_cuota !== 'COBRADA' && $this->cobrado() >= (float) $this->monto_bs && $this->cobrado() > 0) {
-            $this->update(['estado_cuota' => 'COBRADA']);
-        }
+        app(\App\Services\CobranzaService::class)->recalcularCuota($this);
     }
 }

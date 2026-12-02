@@ -33,8 +33,8 @@ class ContratoController extends CrudController
     /** Totales como en la grilla "Datos de contratos" del SOFIA. Saldo sin cuotas = monto_total − total_cuotas_bs. */
     protected array $sumas = [
         'total_cuotas_bs' => ['cuotas', 'monto_bs'],
-        'total_facturado_bs' => ['cobranzas', 'monto_facturado'],
-        'total_cobrado_bs' => ['cobranzas', 'cobrado_bs'],
+        'total_facturado_bs' => ['cobranzasAprobadas', 'monto_facturado'],
+        'total_cobrado_bs' => ['cobranzasAprobadas', 'cobrado_bs'],
     ];
 
     protected array $dependientes = ['cobranzas' => 'cobranzas', 'cuotas' => 'cuotas'];

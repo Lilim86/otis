@@ -89,15 +89,16 @@ onMounted(async () => {
       <div class="mt-3 overflow-x-auto rounded-lg bg-white shadow-sm">
         <table class="min-w-full text-left text-sm">
           <thead class="bg-slate-50 text-xs uppercase text-slate-500">
-            <tr><th class="px-4 py-3">Cliente</th><th class="px-4 py-3">Contratos vigentes</th><th class="px-4 py-3">Equipos</th><th class="px-4 py-3">Por cobrar</th><th class="px-4 py-3">Próxima visita</th></tr>
+            <tr><th class="px-4 py-3">Cliente</th><th class="px-4 py-3">Contratos vigentes</th><th class="px-4 py-3">Equipos</th><th class="px-4 py-3">Por cobrar</th><th class="px-4 py-3">Vencido</th><th class="px-4 py-3">Próxima visita</th></tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            <tr v-if="!resumen.clientes.length"><td colspan="5" class="px-4 py-6 text-center text-slate-400">Aún no hay clientes registrados.</td></tr>
+            <tr v-if="!resumen.clientes.length"><td colspan="6" class="px-4 py-6 text-center text-slate-400">Aún no hay clientes registrados.</td></tr>
             <tr v-for="c in resumen.clientes" :key="c.id">
               <td class="px-4 py-2 font-medium text-marca-900">{{ c.cliente }}</td>
               <td class="px-4 py-2">{{ c.contratos }}</td>
               <td class="px-4 py-2">{{ c.equipos }}</td>
               <td class="px-4 py-2" :class="c.por_cobrar_bs > 0 ? 'font-semibold text-amber-700' : 'text-slate-500'">{{ bs(c.por_cobrar_bs) }}</td>
+              <td class="px-4 py-2" :class="c.vencido_bs > 0 ? 'font-semibold text-rose-700' : 'text-slate-500'">{{ bs(c.vencido_bs) }}</td>
               <td class="px-4 py-2">{{ fechaCorta(c.proxima_visita) }}</td>
             </tr>
           </tbody>

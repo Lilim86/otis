@@ -63,8 +63,9 @@ class ClienteDemoSeeder extends Seeder
         if ($primera->estado_cuota !== 'COBRADA') {
             Cobranza::create([
                 'contrato_id' => $contrato->id, 'cuota_id' => $primera->id, 'concepto' => 'Cuota 1 (demo)', 'monto_facturado' => 3000,
-                'cobrado_bs' => 3000, 'fecha_cobro' => $primera->fecha_cuota, 'estado' => true,
+                'cobrado_bs' => 3000, 'fecha_cobro' => $primera->fecha_cuota, 'metodo_pago' => 'EFECTIVO', 'estado' => true,
             ]);
+            // Queda en trámite: CobranzasDemoSeeder la aprueba (con su número de recibo) cuando el contrato ya está aprobado.
             $primera->actualizarPorCobros();
         }
 

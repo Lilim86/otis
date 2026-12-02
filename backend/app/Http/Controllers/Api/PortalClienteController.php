@@ -5,13 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Cobranza;
 use App\Models\Contrato;
-use App\Models\CuotaContrato;
 use App\Models\Edificio;
 use App\Models\Equipo;
 use App\Models\PagoCliente;
 use App\Models\VisitaMantenimiento;
 use App\Services\ComprobanteService;
 use App\Services\QrCobroService;
+use App\Services\SaldoClienteService;
 use App\Services\Ingenieria\PrioridadFallasService;
 use App\Services\UbicacionResolver;
 use Illuminate\Http\JsonResponse;
@@ -55,7 +55,8 @@ class PortalClienteController extends Controller
         $atrasada = (clone $visitas)->atrasadas()->orderBy('fecha_programada')->first();
         $ultima = (clone $visitas)->where('situacion', 'REALIZADA')->orderByDesc('fecha_realizada')->first();
 
-        $cuotas = $this->cuotasConSaldo($request)->where('saldo', '>', 0);
+        // Saldo único: el mismo número que ven el panel, el cobrador y el análisis de cobranza.
+        $saldo = app(SaldoClienteService::class)->deEmpresa($empresa->id);
         $notas = (clone $visitas)->where('situacion', 'REALIZADA')->whereNotNull('calificacion')->avg('calificacion');
 
         return response()->json(['data' => [
@@ -70,9 +71,11 @@ class PortalClienteController extends Controller
             'visitas_realizadas' => (clone $visitas)->where('situacion', 'REALIZADA')->count(),
             'solicitudes_abiertas' => (clone $visitas)->where('situacion', 'SOLICITADA')->count(),
             'calificacion_promedio' => $notas ? round((float) $notas, 1) : null,
-            'cuotas_pendientes' => $cuotas->count(),
-            'cuotas_vencidas' => $cuotas->filter(fn ($c) => $c['vencida'])->count(),
-            'saldo_pendiente_bs' => round($cuotas->sum('saldo'), 2),
+            'cuotas_pendientes' => $saldo['cuotas_pendientes'],
+            'cuotas_vencidas' => $saldo['cuotas_vencidas'],
+            'saldo_pendiente_bs' => $saldo['por_cobrar'],
+            'vencido_bs' => $saldo['vencido'],
+            'por_vencer_bs' => $saldo['por_vencer'],
             'pagos_en_verificacion' => PagoCliente::where('empresa_id', $empresa->id)->where('estado_registro', 'REG')->count(),
         ]]);
     }
@@ -82,9 +85,10 @@ class PortalClienteController extends Controller
     public function contratosIndex(Request $request): JsonResponse
     {
         $ubicacion = new UbicacionResolver;
-        $cobrado = Cobranza::where('estado_registro', '!=', 'ANL')->groupBy('contrato_id')->selectRaw('contrato_id, sum(cobrado_bs) as bs')->pluck('bs', 'contrato_id');
+        $saldos = app(SaldoClienteService::class)->porContrato(['empresa_id' => $this->empresaId($request)]);
 
-        $filas = $this->contratos($request)->with(['edificio', 'visitas'])->orderByDesc('fecha_inicio')->get()->map(function (Contrato $c) use ($ubicacion, $cobrado) {
+        $filas = $this->contratos($request)->with(['edificio', 'visitas'])->orderByDesc('fecha_inicio')->get()->map(function (Contrato $c) use ($ubicacion, $saldos) {
+            $s = $saldos[$c->id] ?? SaldoClienteService::totales(collect());
             $visitas = $c->visitas->where('tipo', 'PREVENTIVO');
             $proxima = $visitas->whereIn('situacion', VisitaMantenimiento::PENDIENTES)->filter(fn ($v) => $v->fecha_programada->gte(today()))->sortBy('fecha_programada')->first();
 
@@ -93,8 +97,8 @@ class PortalClienteController extends Controller
                 'edificio' => $c->edificio?->denominacion, 'ubicacion' => $ubicacion->de($c->edificio),
                 'fecha_inicio' => Carbon::parse($c->fecha_inicio)->toDateString(), 'fecha_fin' => Carbon::parse($c->fecha_fin)->toDateString(),
                 'vigente' => Carbon::parse($c->fecha_fin)->gte(today()),
-                'monto_total' => (float) $c->monto_total, 'cobrado_bs' => round((float) ($cobrado[$c->id] ?? 0), 2),
-                'saldo_bs' => round((float) $c->monto_total - (float) ($cobrado[$c->id] ?? 0), 2),
+                'monto_total' => (float) $c->monto_total, 'cobrado_bs' => $s['cobrado'],
+                'saldo_bs' => $s['por_cobrar'], 'vencido_bs' => $s['vencido'],
                 'visitas_programadas' => $visitas->count(), 'visitas_realizadas' => $visitas->where('situacion', 'REALIZADA')->count(),
                 'proxima_visita' => $proxima?->fecha_programada?->toDateString(),
                 'visitas_atrasadas' => $visitas->filter(fn ($v) => $v->esAtrasada())->count(),
@@ -237,24 +241,24 @@ class PortalClienteController extends Controller
 
     // ------------------------------------------------------------------ cuotas y pagos
 
-    /** @return Collection<int, array> */
+    /**
+     * Cuotas de la empresa con el saldo único (SaldoClienteService). «saldo» es lo que debe; «disponible» es lo que
+     * todavía puede pagar (el saldo menos lo que ya está en verificación o en trámite).
+     *
+     * @return Collection<int, array>
+     */
     private function cuotasConSaldo(Request $request): Collection
     {
-        $enVerificacion = PagoCliente::where('empresa_id', $this->empresaId($request))->where('estado_registro', 'REG')->whereNotNull('cuota_id')
-            ->groupBy('cuota_id')->selectRaw('cuota_id, sum(monto_bs) as bs')->pluck('bs', 'cuota_id');
-
-        return CuotaContrato::with('contrato.edificio')->whereIn('contrato_id', $this->contratos($request)->pluck('id'))->orderBy('fecha_cuota')->get()->map(function (CuotaContrato $c) use ($enVerificacion) {
-            $cobrado = $c->cobrado();
-            $verificando = (float) ($enVerificacion[$c->id] ?? 0);
+        return app(SaldoClienteService::class)->cuotas(['empresa_id' => $this->empresaId($request)], ['contrato.edificio'])->map(function (array $s) {
+            $c = $s['cuota'];
 
             return [
                 'id' => $c->id, 'contrato_id' => $c->contrato_id, 'contrato' => $c->contrato->codigo_contrato ?? "#{$c->contrato_id}",
-                'edificio' => $c->contrato->edificio?->denominacion, 'nro_cuota' => $c->nro_cuota, 'fecha_cuota' => $c->fecha_cuota->toDateString(),
-                'concepto' => $c->concepto, 'estado_cuota' => $c->estado_cuota, 'monto_bs' => (float) $c->monto_bs, 'cobrado_bs' => round($cobrado, 2),
-                'en_verificacion_bs' => round($verificando, 2), 'saldo' => max(0, round((float) $c->monto_bs - $cobrado - $verificando, 2)),
-                'vencida' => $c->estado_cuota !== 'COBRADA' && $c->fecha_cuota->lt(today()),
+                'edificio' => $c->contrato->edificio?->denominacion, 'nro_cuota' => $c->nro_cuota, 'fecha_cuota' => $s['fecha'],
+                'concepto' => $c->concepto, 'estado_cuota' => $c->estado_cuota, 'monto_bs' => $s['monto'], 'cobrado_bs' => $s['cobrado'],
+                'en_verificacion_bs' => $s['en_tramite'], 'saldo' => $s['saldo'], 'disponible' => $s['disponible'], 'vencida' => $s['vencida'],
             ];
-        });
+        })->values();
     }
 
     /** Estado de cuenta: cuotas de todos los contratos con lo cobrado y lo que falta. */
@@ -271,15 +275,16 @@ class PortalClienteController extends Controller
 
     public function pagos(Request $request): JsonResponse
     {
-        $pagos = PagoCliente::with(['contrato', 'cuota'])->where('empresa_id', $this->empresaId($request))->orderByDesc('fecha_pago')->orderByDesc('id')->get();
+        $pagos = PagoCliente::with(['contrato', 'cuota', 'cobranza'])->where('empresa_id', $this->empresaId($request))->orderByDesc('fecha_pago')->orderByDesc('id')->get();
 
         return response()->json(['data' => $pagos->map(fn (PagoCliente $p) => [
             'id' => $p->id, 'contrato' => $p->contrato?->codigo_contrato ?? "#{$p->contrato_id}", 'nro_cuota' => $p->cuota?->nro_cuota,
             'monto_bs' => (float) $p->monto_bs, 'fecha_pago' => $p->fecha_pago->toDateString(), 'nro_transaccion' => $p->nro_transaccion,
             'banco_origen' => $p->banco_origen, 'cuenta_destino' => $p->cuenta_destino, 'observacion' => $p->observacion,
-            'situacion' => ['REG' => 'EN_VERIFICACION', 'APR' => 'CONFIRMADO', 'ANL' => 'RECHAZADO'][$p->estado_registro] ?? $p->estado_registro,
+            // Un pago anulado después de confirmado ya tenía su cobranza: se informa como anulado, no como rechazado.
+            'situacion' => $p->estado_registro === 'ANL' && $p->cobranza_id ? 'ANULADO' : (['REG' => 'EN_VERIFICACION', 'APR' => 'CONFIRMADO', 'ANL' => 'RECHAZADO'][$p->estado_registro] ?? $p->estado_registro),
             'motivo_rechazo' => $p->motivo_rechazo, 'tiene_comprobante' => $p->comprobante_path !== null, 'metodo_pago' => $p->metodo_pago,
-            'recibo_disponible' => $p->estado_registro === 'APR' && $p->cobranza_id !== null,
+            'recibo_disponible' => $p->estado_registro === 'APR' && $p->cobranza?->estado_registro === 'APR',
         ])->values()]);
     }
 
@@ -312,10 +317,10 @@ class PortalClienteController extends Controller
 
         $cuota = $this->cuotasConSaldo($request)->firstWhere('id', (int) $d['cuota_id']);
         abort_unless($cuota, 422, 'Esa cuota no es de tus contratos.');
-        abort_if($cuota['saldo'] <= 0, 422, 'Esa cuota ya está cubierta o tiene un pago en verificación por el total.');
+        abort_if($cuota['disponible'] <= 0, 422, 'Esa cuota ya está cubierta o tiene un pago en verificación por el total.');
 
-        if (round((float) $d['monto_bs'], 2) > $cuota['saldo']) {
-            return response()->json(['message' => 'El monto supera el saldo de la cuota.', 'errors' => ['monto_bs' => ["El saldo de la cuota es Bs {$cuota['saldo']}."]]], 422);
+        if (round((float) $d['monto_bs'], 2) > $cuota['disponible']) {
+            return response()->json(['message' => 'El monto supera el saldo de la cuota.', 'errors' => ['monto_bs' => ["El saldo de la cuota es Bs {$cuota['disponible']}."]]], 422);
         }
 
         if (PagoCliente::withTrashed()->where('cuenta_destino', $cuentaDestino)->where('nro_transaccion', $d['nro_transaccion'])->exists()) {
@@ -346,7 +351,7 @@ class PortalClienteController extends Controller
         return response()->json(['data' => $recibos->map(fn (Cobranza $c) => [
             'id' => $c->id, 'numero' => $comprobantes->numero($c, 'recibo'), 'fecha' => Carbon::parse($c->fecha_cobro)->toDateString(),
             'monto_bs' => (float) $c->cobrado_bs, 'contrato' => $c->contrato?->codigo_contrato, 'edificio' => $c->contrato?->edificio?->denominacion,
-            'nro_cuota' => $c->cuota?->nro_cuota, 'metodo_pago' => $c->metodo_pago, 'nro_factura' => $c->nro_factura,
+            'nro_cuota' => $c->cuota?->nro_cuota, 'metodo_pago' => $c->metodo_pago, 'nro_factura' => $c->nro_factura, 'nro_talonario' => $c->nro_talonario,
         ])->values()]);
     }
 
@@ -357,12 +362,11 @@ class PortalClienteController extends Controller
         return $comprobantes->pdf($cobranza, 'recibo')->stream($comprobantes->nombreArchivo($cobranza, 'recibo'));
     }
 
-    /** Cobros de sus contratos que ya cuentan como pagados (lo del cobrador, solo cuando Tesorería lo aprobó). */
+    /** Cobros de sus contratos que ya cuentan como pagados: solo las cobranzas aprobadas (APR) tienen recibo oficial. */
     private function cobrosPagados(Request $request)
     {
         return Cobranza::whereIn('contrato_id', $this->contratos($request)->pluck('id'))
-            ->where('estado_registro', '!=', 'ANL')->where('cobrado_bs', '>', 0)
-            ->where(fn ($q) => $q->whereNull('situacion_tesoreria')->orWhere('situacion_tesoreria', 'APROBADO'));
+            ->where('estado_registro', 'APR')->where('cobrado_bs', '>', 0);
     }
 
     private function pagoPropio(Request $request, int $id): PagoCliente
@@ -383,7 +387,7 @@ class PortalClienteController extends Controller
     public function reciboPago(Request $request, int $id, ComprobanteService $comprobantes)
     {
         $pago = $this->pagoPropio($request, $id);
-        abort_unless($pago->estado_registro === 'APR' && $pago->cobranza, 404, 'El recibo estará disponible cuando confirmemos tu pago.');
+        abort_unless($pago->estado_registro === 'APR' && $pago->cobranza?->estado_registro === 'APR', 404, 'El recibo estará disponible cuando confirmemos tu pago.');
 
         return $comprobantes->pdf($pago->cobranza, 'recibo')->stream($comprobantes->nombreArchivo($pago->cobranza, 'recibo'));
     }

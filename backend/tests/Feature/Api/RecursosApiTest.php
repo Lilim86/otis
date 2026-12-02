@@ -150,7 +150,7 @@ class RecursosApiTest extends TestCase
         ]);
 
         $this->postJson('/api/cobranzas', [
-            'contrato_id' => $contrato->id, 'concepto' => '1RA CUOTA', 'monto_facturado' => 500, 'fecha_cobro' => '2026-02-01',
+            'contrato_id' => $contrato->id, 'concepto' => '1RA CUOTA', 'monto_facturado' => 500, 'fecha_cobro' => '2026-02-01', 'metodo_pago' => 'EFECTIVO',
         ])->assertCreated()->assertJsonPath('data.estado', false)->assertJsonPath('data.contrato.empresa.denominacion', 'ACME');
 
         $this->postJson('/api/contratos', [
