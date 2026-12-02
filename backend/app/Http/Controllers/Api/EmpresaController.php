@@ -13,6 +13,8 @@ class EmpresaController extends CrudController
 
     protected string $modelo = Empresa::class;
 
+    protected ?array $agruparPor = ['tipo_empresa', 'sofia.tipos_empresa'];
+
     protected bool $conAprobacion = true;
 
     protected array $buscar = ['denominacion', 'nit', 'sigla', 'correo_contacto'];

@@ -20,6 +20,8 @@ class MovimientoAlmacenController extends CrudController
 {
     protected string $modelo = MovimientoAlmacen::class;
 
+    protected ?array $agruparPor = ['motivo', 'sofia.motivos_movimiento'];
+
     protected bool $conAprobacion = true;
 
     protected array $con = ['almacen', 'insumo', 'personal'];

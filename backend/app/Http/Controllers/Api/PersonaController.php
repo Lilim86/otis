@@ -13,6 +13,8 @@ class PersonaController extends CrudController
 
     protected string $modelo = Persona::class;
 
+    protected ?array $agruparPor = ['tipo_persona', 'sofia.tipos_persona'];
+
     protected bool $conAprobacion = true;
 
     protected array $buscar = ['nombres', 'primer_apellido', 'segundo_apellido', 'numero_documento', 'nit', 'correo_personal'];

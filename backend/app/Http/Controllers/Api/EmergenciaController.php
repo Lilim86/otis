@@ -20,6 +20,8 @@ class EmergenciaController extends CrudController
 {
     protected string $modelo = Emergencia::class;
 
+    protected ?array $agruparPor = ['situacion', 'sofia.situaciones_emergencia'];
+
     protected array $con = ['equipo.edificio.zona', 'tecnico.zonaBase', 'insumoSugerido', 'visita'];
 
     protected array $buscar = ['descripcion_fallo'];

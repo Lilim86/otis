@@ -74,6 +74,7 @@ Route::post('auth/token', [TokenController::class, 'store'])->middleware('thrott
 $modulo = function (string $uri, string $controlador, bool $aprobacion = false): void {
     Route::middleware('permiso')->group(function () use ($uri, $controlador, $aprobacion) {
         Route::get("{$uri}/papelera", [$controlador, 'papelera']);
+        Route::get("{$uri}/estadisticas", [$controlador, 'estadisticas']);
         Route::post("{$uri}/{id}/restaurar", [$controlador, 'restaurar']);
         Route::post("{$uri}/{id}/alta", [$controlador, 'alta']);
         Route::post("{$uri}/{id}/baja", [$controlador, 'baja']);

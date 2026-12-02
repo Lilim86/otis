@@ -33,6 +33,9 @@ class DashboardService
         if ($this->puede($usuario, 'empresas.ver') && $this->puede($usuario, 'contratos.ver')) {
             $cuotas = $this->saldos->cuotas();
             $resumen += ['clientes' => $this->clientes($cuotas), 'total_clientes' => Empresa::count(), 'cartera' => SaldoClienteService::totales($cuotas)];
+            $resumen['graficos']['cobranza_mensual'] = $this->cobranzaMensual($cuotas);
+            $resumen['graficos']['antiguedad_deuda'] = $this->antiguedad($cuotas);
+            $resumen['graficos']['contratos_por_vencer'] = $this->contratosPorVencer();
         }
 
         if ($this->puede($usuario, 'visitas-mantenimiento.ver')) {
@@ -41,6 +44,7 @@ class DashboardService
                 'visitas' => $t['resumen'] + ['hoy' => collect($t['visitas'])->where('fecha', today()->toDateString())->count()],
                 'tecnicos' => $t['tecnicos']->map(fn ($x) => collect($x)->except('proximas')->all())->values(),
             ];
+            $resumen['graficos']['visitas_mensual'] = $this->visitasMensual();
         }
 
         if ($this->puede($usuario, 'insumos.ver')) {
@@ -80,5 +84,66 @@ class DashboardService
                 'vencido_bs' => $saldos[$e->id]['vencido'] ?? 0.0,
                 'proxima_visita' => isset($proximas[$e->id]) ? substr((string) $proximas[$e->id], 0, 10) : null,
             ])->sortByDesc('por_cobrar_bs')->take(10)->values()->all();
+    }
+
+    /** Meses del gráfico: los últimos $atras y los próximos $adelante, en formato AAAA-MM. */
+    private function meses(int $atras, int $adelante = 0): \Illuminate\Support\Collection
+    {
+        $inicio = today()->startOfMonth()->subMonths($atras);
+
+        return collect(range(0, $atras + $adelante))->map(fn ($i) => $inicio->copy()->addMonths($i)->format('Y-m'));
+    }
+
+    /** Programado (cuotas que vencen en el mes) frente a cobrado (cobranzas APR con fecha de cobro en el mes). */
+    private function cobranzaMensual(\Illuminate\Support\Collection $cuotas): array
+    {
+        $meses = $this->meses(11);
+        $programado = $cuotas->groupBy(fn ($c) => substr($c['fecha'], 0, 7))->map(fn ($g) => $g->sum('monto'));
+        $cobrado = \App\Models\Cobranza::where('estado_registro', 'APR')->whereDate('fecha_cobro', '>=', $meses->first().'-01')
+            ->get(['fecha_cobro', 'cobrado_bs'])->groupBy(fn ($c) => \Illuminate\Support\Carbon::parse($c->fecha_cobro)->format('Y-m'))
+            ->map(fn ($g) => $g->sum('cobrado_bs'));
+
+        return $meses->map(fn ($m) => ['mes' => $m, 'programado' => round((float) ($programado[$m] ?? 0), 2), 'cobrado' => round((float) ($cobrado[$m] ?? 0), 2)])->all();
+    }
+
+    /** Saldo vencido según los días de atraso de la cuota. */
+    private function antiguedad(\Illuminate\Support\Collection $cuotas): array
+    {
+        $tramos = ['1–30 días' => [1, 30], '31–60 días' => [31, 60], '61–90 días' => [61, 90], 'Más de 90 días' => [91, PHP_INT_MAX]];
+        $vencidas = $cuotas->where('vencida', true)->map(fn ($c) => $c + ['dias' => (int) \Illuminate\Support\Carbon::parse($c['fecha'])->diffInDays(today())]);
+
+        return collect($tramos)->map(fn ($r, $tramo) => [
+            'tramo' => $tramo,
+            'monto' => round($vencidas->filter(fn ($c) => $c['dias'] >= $r[0] && $c['dias'] <= $r[1])->sum('saldo'), 2),
+            'cuotas' => $vencidas->filter(fn ($c) => $c['dias'] >= $r[0] && $c['dias'] <= $r[1])->count(),
+        ])->values()->all();
+    }
+
+    /** Contratos vigentes que terminan en cada uno de los próximos 6 meses (para renovar a tiempo). */
+    private function contratosPorVencer(): array
+    {
+        $meses = $this->meses(0, 5);
+        $fin = Contrato::vigentes()->whereDate('fecha_fin', '<=', today()->startOfMonth()->addMonths(6)->subDay())
+            ->pluck('fecha_fin')->map(fn ($f) => \Illuminate\Support\Carbon::parse($f)->format('Y-m'))->countBy();
+
+        return $meses->map(fn ($m) => ['mes' => $m, 'n' => (int) ($fin[$m] ?? 0)])->all();
+    }
+
+    /** Visitas por mes (5 atrás, el actual y 2 adelante) según cómo quedaron. */
+    private function visitasMensual(): array
+    {
+        $meses = $this->meses(5, 2);
+        $visitas = VisitaMantenimiento::whereDate('fecha_programada', '>=', $meses->first().'-01')
+            ->whereDate('fecha_programada', '<', \Illuminate\Support\Carbon::parse($meses->last().'-01')->addMonth())
+            ->get(['fecha_programada', 'situacion'])
+            ->groupBy(fn ($v) => \Illuminate\Support\Carbon::parse($v->fecha_programada)->format('Y-m'));
+
+        return $meses->map(function ($m) use ($visitas) {
+            $g = collect($visitas[$m] ?? []);
+            $realizadas = $g->where('situacion', 'REALIZADA')->count();
+            $canceladas = $g->where('situacion', 'CANCELADA')->count();
+
+            return ['mes' => $m, 'realizadas' => $realizadas, 'canceladas' => $canceladas, 'pendientes' => $g->count() - $realizadas - $canceladas];
+        })->all();
     }
 }

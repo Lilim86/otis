@@ -12,6 +12,8 @@ class EdificioController extends CrudController
 
     protected string $modelo = Edificio::class;
 
+    protected ?array $agruparPor = ['tipo_edificacion', 'sofia.tipos_edificacion'];
+
     protected array $con = ['empresa', 'cobrador'];
 
     protected bool $conAprobacion = true;

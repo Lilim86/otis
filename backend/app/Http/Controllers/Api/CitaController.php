@@ -15,6 +15,8 @@ class CitaController extends CrudController
 {
     protected string $modelo = Cita::class;
 
+    protected ?array $agruparPor = ['situacion', 'sofia.situaciones_cita'];
+
     protected array $con = ['empresa', 'edificio'];
 
     protected array $buscar = ['titulo', 'con_quien', 'motivo', 'lugar'];

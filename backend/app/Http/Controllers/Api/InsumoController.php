@@ -13,6 +13,8 @@ class InsumoController extends CrudController
 {
     protected string $modelo = Insumo::class;
 
+    protected ?array $agruparPor = ['tipo', 'sofia.tipos_insumo'];
+
     protected bool $conAprobacion = true;
 
     protected array $con = ['grupo', 'subgrupo1', 'subgrupo2'];

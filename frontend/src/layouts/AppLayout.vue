@@ -1,10 +1,13 @@
 <script setup>
 import { empresa } from '@/empresa'
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { RouterLink, RouterView, useRouter, useRoute } from 'vue-router'
 import { useSesionStore } from '@/stores/sesion'
 import { menu } from '@/modulos'
 import NotificacionesPedidos from '@/components/NotificacionesPedidos.vue'
+import Icono from '@/components/Icono.vue'
+
+const ICONOS = { Comercial: 'comercial', Técnico: 'tecnico', Almacenes: 'almacenes', Financiero: 'financiero', 'Recursos humanos': 'rrhh', Secretaría: 'secretaria', Planificación: 'planificacion', Seguridad: 'seguridad' }
 
 const sesion = useSesionStore()
 const router = useRouter()
@@ -21,6 +24,45 @@ const menuVisible = computed(() =>
     }))
     .filter((g) => g.items.length || g.enlaces.length),
 )
+
+// Buscador del menú (Ctrl+K o /): filtra pantallas por nombre y abre los grupos que coinciden.
+const busqueda = ref('')
+const buscador = ref(null)
+const sinTildes = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const menuFiltrado = computed(() => {
+  const q = sinTildes(busqueda.value.trim())
+  if (!q) return menuVisible.value
+  return menuVisible.value
+    .map((g) => ({ ...g, items: g.items.filter((m) => sinTildes(m.titulo).includes(q) || sinTildes(g.grupo).includes(q)), enlaces: g.enlaces.filter((e) => sinTildes(e.titulo).includes(q) || sinTildes(g.grupo).includes(q)) }))
+    .filter((g) => g.items.length || g.enlaces.length)
+})
+const coincidencias = computed(() => menuFiltrado.value.flatMap((g) => [...g.enlaces.map((e) => ({ name: e.ruta })), ...g.items.map((m) => ({ name: 'modulo', params: { clave: m.clave } }))]))
+function irPrimera() {
+  const destino = coincidencias.value[0]
+  if (!destino) return
+  router.push(destino)
+  busqueda.value = ''
+  menuAbierto.value = false
+  buscador.value?.blur()
+}
+function atajo(e) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    menuAbierto.value = true
+    buscador.value?.focus()
+  }
+}
+onMounted(() => window.addEventListener('keydown', atajo))
+onBeforeUnmount(() => window.removeEventListener('keydown', atajo))
+
+// Dónde estoy: «Grupo / Pantalla» en la barra superior.
+const migas = computed(() => {
+  for (const g of menuVisible.value) {
+    const m = g.items.find((x) => route.name === 'modulo' && route.params.clave === x.clave) ?? g.enlaces.find((x) => x.ruta === route.name)
+    if (m) return [g.grupo, m.titulo]
+  }
+  return [route.name === 'reportes' ? 'Reportes' : 'Inicio']
+})
 
 // Los grupos se despliegan solos: se abre el que contiene la pantalla actual (p. ej. "Técnico" al entrar a Mi ruta).
 const abiertos = ref(new Set())
@@ -61,24 +103,39 @@ async function salir() {
         <span class="leading-tight"><span class="block font-titulo font-bold text-white">{{ empresa.nombre }}</span><span class="block text-[10px] uppercase tracking-[0.3em] text-white/40">Sistema de gestión</span></span>
       </RouterLink>
 
-      <nav class="space-y-1 px-3 py-5 text-sm" aria-label="Menú del sistema">
-        <RouterLink :to="{ name: 'dashboard' }" class="relative block rounded-lg px-3 py-2 text-white/65 transition hover:bg-white/5 hover:text-white" exact-active-class="!bg-gradient-to-r !from-oro-400/20 !to-transparent !text-oro-100 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-oro-300" @click="menuAbierto = false">Inicio</RouterLink>
-        <RouterLink :to="{ name: 'reportes' }" class="relative block rounded-lg px-3 py-2 text-white/65 transition hover:bg-white/5 hover:text-white" active-class="!bg-gradient-to-r !from-oro-400/20 !to-transparent !text-oro-100 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-oro-300" @click="menuAbierto = false">Reportes</RouterLink>
+      <div class="px-3 pt-4">
+        <div class="relative">
+          <Icono nombre="buscar" class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-white/35" />
+          <input
+            ref="buscador" v-model="busqueda" type="search" placeholder="Buscar pantalla…" aria-label="Buscar en el menú"
+            class="w-full rounded-lg border border-white/10 !bg-white/[0.04] py-2 pl-9 pr-12 text-sm text-white placeholder:text-white/35 focus:border-oro-300/50 focus:outline-none"
+            @keydown.enter.prevent="irPrimera" @keydown.esc="busqueda = ''"
+          />
+          <kbd class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-white/15 px-1.5 text-[10px] text-white/40">Ctrl K</kbd>
+        </div>
+      </div>
+      <nav class="space-y-1 px-3 py-4 text-sm" aria-label="Menú del sistema">
+        <RouterLink :to="{ name: 'dashboard' }" class="relative flex items-center gap-3 rounded-lg px-3 py-2 text-white/65 transition hover:bg-white/5 hover:text-white" exact-active-class="!bg-gradient-to-r !from-oro-400/20 !to-transparent !text-oro-100 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-oro-300" @click="menuAbierto = false"><Icono nombre="inicio" class="size-[18px] opacity-80" />Inicio</RouterLink>
+        <RouterLink :to="{ name: 'reportes' }" class="relative flex items-center gap-3 rounded-lg px-3 py-2 text-white/65 transition hover:bg-white/5 hover:text-white" active-class="!bg-gradient-to-r !from-oro-400/20 !to-transparent !text-oro-100 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-oro-300" @click="menuAbierto = false"><Icono nombre="reportes" class="size-[18px] opacity-80" />Reportes</RouterLink>
 
-        <div v-for="grupo in menuVisible" :key="grupo.grupo" class="pt-3">
+        <p v-if="busqueda && !menuFiltrado.length" class="px-3 py-4 text-xs text-white/40">Ninguna pantalla se llama así.</p>
+        <div v-for="grupo in menuFiltrado" :key="grupo.grupo" class="pt-2">
           <button
-            class="flex w-full items-center justify-between rounded-lg px-3 pb-1.5 pt-1 text-left text-[11px] font-semibold uppercase tracking-[0.22em] text-oro-300/70 hover:text-oro-200"
-            :aria-expanded="abiertos.has(grupo.grupo)"
+            class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition hover:bg-white/5"
+            :class="grupo.grupo === grupoActual ? 'text-oro-200' : 'text-white/75 hover:text-white'"
+            :aria-expanded="abiertos.has(grupo.grupo) || !!busqueda"
             @click="alternar(grupo.grupo)"
           >
-            {{ grupo.grupo }}
-            <span class="text-base transition-transform" :class="abiertos.has(grupo.grupo) ? 'rotate-90' : ''">›</span>
+            <Icono :nombre="ICONOS[grupo.grupo] ?? 'caja'" class="size-[18px] opacity-80" />
+            <span class="flex-1">{{ grupo.grupo }}</span>
+            <span class="rounded-full bg-white/[0.06] px-1.5 text-[10px] text-white/40">{{ grupo.items.length + grupo.enlaces.length }}</span>
+            <span class="text-base text-white/40 transition-transform" :class="abiertos.has(grupo.grupo) || busqueda ? 'rotate-90' : ''">›</span>
           </button>
-          <div v-show="abiertos.has(grupo.grupo)" class="space-y-0.5">
-            <RouterLink v-for="enlace in grupo.enlaces" :key="enlace.ruta" :to="{ name: enlace.ruta }" class="relative block rounded-lg px-3 py-2 text-white/65 transition hover:bg-white/5 hover:text-white" active-class="!bg-gradient-to-r !from-oro-400/20 !to-transparent !text-oro-100 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-oro-300" @click="menuAbierto = false">
+          <div v-show="abiertos.has(grupo.grupo) || busqueda" class="ml-[21px] space-y-0.5 border-l border-white/10 pl-3">
+            <RouterLink v-for="enlace in grupo.enlaces" :key="enlace.ruta" :to="{ name: enlace.ruta }" class="relative block rounded-lg px-3 py-1.5 text-[13px] text-white/55 transition hover:bg-white/5 hover:text-white" active-class="!bg-gradient-to-r !from-oro-400/20 !to-transparent !text-oro-100 before:absolute before:inset-y-1.5 before:-left-[13px] before:w-0.5 before:rounded-full before:bg-oro-300" @click="menuAbierto = false; busqueda = ''">
               {{ enlace.titulo }}
             </RouterLink>
-            <RouterLink v-for="modulo in grupo.items" :key="modulo.clave" :to="{ name: 'modulo', params: { clave: modulo.clave } }" class="relative block rounded-lg px-3 py-2 text-white/65 transition hover:bg-white/5 hover:text-white" active-class="!bg-gradient-to-r !from-oro-400/20 !to-transparent !text-oro-100 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-oro-300" @click="menuAbierto = false">
+            <RouterLink v-for="modulo in grupo.items" :key="modulo.clave" :to="{ name: 'modulo', params: { clave: modulo.clave } }" class="relative block rounded-lg px-3 py-1.5 text-[13px] text-white/55 transition hover:bg-white/5 hover:text-white" active-class="!bg-gradient-to-r !from-oro-400/20 !to-transparent !text-oro-100 before:absolute before:inset-y-1.5 before:-left-[13px] before:w-0.5 before:rounded-full before:bg-oro-300" @click="menuAbierto = false; busqueda = ''">
               {{ modulo.titulo }}
             </RouterLink>
           </div>
@@ -89,6 +146,15 @@ async function salir() {
     <div class="flex min-w-0 flex-1 flex-col">
       <header class="sticky top-0 z-10 hidden items-center justify-end gap-4 border-b border-white/10 bg-noche/60 px-6 py-3 backdrop-blur-md lg:flex">
         <div class="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-oro-400/50 to-transparent" />
+        <nav class="mr-auto flex items-center gap-2 text-sm" aria-label="Ubicación">
+          <template v-for="(m, i) in migas" :key="m">
+            <span v-if="i" class="text-white/25">/</span>
+            <span :class="i === migas.length - 1 ? 'font-medium text-white' : 'text-white/45'">{{ m }}</span>
+          </template>
+        </nav>
+        <button class="flex items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-xs text-white/45 transition hover:border-white/30 hover:text-white" @click="buscador?.focus()">
+          <Icono nombre="buscar" class="size-3.5" /> Ir a… <kbd class="rounded border border-white/15 px-1 text-[10px]">Ctrl K</kbd>
+        </button>
         <NotificacionesPedidos v-if="sesion.puede('pedidos-catalogo.ver')" class="text-white" />
         <div class="flex items-center gap-3">
           <div class="text-right leading-tight">

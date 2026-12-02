@@ -19,6 +19,8 @@ class VisitaMantenimientoController extends CrudController
 {
     protected string $modelo = VisitaMantenimiento::class;
 
+    protected ?array $agruparPor = ['situacion', 'sofia.situaciones_visita'];
+
     protected array $con = ['contrato.empresa', 'contrato.edificio', 'tecnico', 'equipo:id,codigo,descripcion,edificio_id'];
 
     protected array $buscar = ['descripcion', 'informe'];

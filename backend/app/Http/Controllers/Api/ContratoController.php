@@ -18,6 +18,8 @@ class ContratoController extends CrudController
 {
     protected string $modelo = Contrato::class;
 
+    protected ?string $montoTotal = 'monto_total';
+
     protected bool $conAprobacion = true;
 
     protected array $con = ['empresa', 'edificio', 'regional', 'equipos:equipos.id,equipos.codigo,equipos.descripcion,equipos.edificio_id'];

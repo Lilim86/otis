@@ -99,6 +99,59 @@ abstract class CrudController extends Controller
         return $this->listar($request, true);
     }
 
+    /**
+     * Estadísticas del listado (tarjetas y gráficos de cada pantalla). Respeta los mismos filtros que el
+     * listado, así lo que se ve arriba cuadra con la tabla. Exige el mismo permiso «modulo.ver».
+     */
+    public function estadisticas(Request $request): JsonResponse
+    {
+        $this->validarConsulta($request);
+        $base = fn () => tap($this->modelo::query(), fn ($q) => $this->aplicarFiltros($q, $request));
+
+        $datos = [
+            'total' => $base()->count(),
+            'papelera' => tap($this->modelo::onlyTrashed(), fn ($q) => $this->aplicarFiltros($q, $request))->count(),
+        ];
+        if ($this->usaEstado) {
+            $datos['activos'] = $base()->where('estado', true)->count();
+            $datos['bajas'] = $datos['total'] - $datos['activos'];
+        }
+        if ($this->conAprobacion) {
+            $conteo = $base()->reorder()->groupBy('estado_registro')->selectRaw('estado_registro, COUNT(*) AS n')->pluck('n', 'estado_registro');
+            $datos['por_registro'] = collect(array_keys(config('sofia.estados_registro')))->mapWithKeys(fn ($e) => [$e => (int) ($conteo[$e] ?? 0)])->all();
+        }
+
+        // Altas de los últimos 6 meses (se agrupa en PHP para no depender del motor de base de datos).
+        $desde = today()->startOfMonth()->subMonths(5);
+        $fechas = $base()->reorder()->where('created_at', '>=', $desde)->pluck('created_at')->map(fn ($f) => \Illuminate\Support\Carbon::parse($f)->format('Y-m'))->countBy();
+        $datos['por_mes'] = collect(range(0, 5))->map(fn ($i) => $desde->copy()->addMonths($i)->format('Y-m'))
+            ->map(fn ($m) => ['mes' => $m, 'n' => (int) ($fechas[$m] ?? 0)])->all();
+
+        if ($this->agruparPor) {
+            [$columna, $catalogo] = $this->agruparPor + [1 => null];
+            $etiquetas = $catalogo ? config($catalogo, []) : [];
+            $datos['grupo_columna'] = $columna;
+            $datos['grupo'] = $base()->reorder()->whereNotNull($columna)->groupBy($columna)->selectRaw("{$columna} AS valor, COUNT(*) AS n")->get()
+                ->map(fn ($f) => ['valor' => $f->valor, 'etiqueta' => $etiquetas[$f->valor] ?? (string) $f->valor, 'n' => (int) $f->n])
+                ->sortByDesc('n')->values()->all();
+        }
+        if ($this->montoTotal) {
+            $consulta = $base();
+            if ($this->conAprobacion) {
+                $consulta->where('estado_registro', '!=', 'ANL'); // lo anulado no suma
+            }
+            $datos['monto'] = round((float) $consulta->sum($this->montoTotal), 2);
+        }
+
+        return response()->json(['data' => $datos]);
+    }
+
+    /** Columna para el gráfico de distribución de la pantalla: [columna, clave de config con las etiquetas]. */
+    protected ?array $agruparPor = null;
+
+    /** Columna de importe que la pantalla suma en sus tarjetas (en Bs). */
+    protected ?string $montoTotal = null;
+
     private function listar(Request $request, bool $papelera)
     {
         $this->validarConsulta($request);

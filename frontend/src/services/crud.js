@@ -43,6 +43,11 @@ export function crearServicioCrud(recurso) {
     async eliminar(id) {
       await http.delete(`${base}/${id}`)
     },
+    /** Totales, conteo por estado, altas por mes y distribución (mismos filtros que listar()). */
+    async estadisticas(params = {}) {
+      const { data } = await http.get(`${base}/estadisticas`, { params })
+      return data.data
+    },
     /** Registros eliminados. Acepta los mismos filtros que listar(). */
     async papelera(params = {}) {
       const { data } = await http.get(`${base}/papelera`, { params })

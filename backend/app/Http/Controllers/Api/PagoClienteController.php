@@ -21,6 +21,10 @@ class PagoClienteController extends CrudController
 {
     protected string $modelo = PagoCliente::class;
 
+    protected ?array $agruparPor = ['metodo_pago', 'sofia.metodos_pago'];
+
+    protected ?string $montoTotal = 'monto_bs';
+
     protected bool $conAprobacion = true;
 
     protected array $con = ['empresa', 'contrato', 'cuota'];

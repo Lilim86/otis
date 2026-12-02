@@ -13,6 +13,10 @@ class CobranzaController extends CrudController
 {
     protected string $modelo = Cobranza::class;
 
+    protected ?array $agruparPor = ['metodo_pago', 'sofia.metodos_pago'];
+
+    protected ?string $montoTotal = 'cobrado_bs';
+
     // `estado` significa pagado/pendiente, no activo/inactivo.
     protected bool $usaEstado = false;
 

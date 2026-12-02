@@ -14,6 +14,10 @@ class CuotaContratoController extends CrudController
 {
     protected string $modelo = CuotaContrato::class;
 
+    protected ?array $agruparPor = ['estado_cuota', 'sofia.estados_cuota'];
+
+    protected ?string $montoTotal = 'monto_bs';
+
     protected array $con = ['contrato:id,codigo_contrato,empresa_id,edificio_id,monto_total,estado_registro', 'contrato.empresa:id,denominacion'];
 
     protected array $buscar = ['concepto', 'certificado'];
