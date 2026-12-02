@@ -69,8 +69,10 @@ const mes = (f) => new Date(`${f}T12:00:00`).toLocaleDateString('es-BO', { month
         <span class="absolute -start-[7px] mt-1.5 size-3 rounded-full ring-4 ring-marfil" :class="estilo[v.situacion]?.punto"></span>
         <div class="rounded-xl bg-white p-4 shadow-sm" :class="v.situacion === 'CANCELADA' ? 'opacity-60' : ''">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-sm font-semibold text-marca-900">Visita #{{ v.nro_visita }} · {{ fecha(v.fecha_programada) }}</span>
-            <span class="text-xs text-slate-500">{{ estilo[v.situacion]?.texto }}<span v-if="v.situacion !== 'REALIZADA' && v.dias !== null"> · {{ cuando(v.dias) }}</span></span>
+            <span class="text-sm font-semibold text-marca-900">Visita #{{ v.nro_visita }} · {{ fecha(v.fecha_programada) }}<span v-if="v.fecha_original" class="ml-1 text-xs font-normal text-slate-500">(antes {{ fecha(v.fecha_original) }})</span></span>
+            <span class="text-xs text-slate-500">{{ estilo[v.situacion]?.texto }}<span v-if="v.situacion !== 'REALIZADA' && v.dias !== null"> · {{ cuando(v.dias) }}</span>
+              <!-- Regla única: programada o reprogramada con fecha pasada = atrasada. -->
+              <span v-if="['PROGRAMADA', 'REPROGRAMADA'].includes(v.situacion) && v.dias < 0" class="ml-1 rounded-full bg-rose-100 px-2 py-0.5 font-semibold text-rose-700">Atrasada</span></span>
           </div>
           <p class="text-xs text-slate-500">{{ v.edificio }}<span v-if="v.tecnico"> · técnico {{ v.tecnico }}</span></p>
           <p v-if="v.informe" class="mt-2 text-sm text-slate-600">{{ v.informe }}</p>

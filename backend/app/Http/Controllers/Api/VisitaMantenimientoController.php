@@ -58,6 +58,11 @@ class VisitaMantenimientoController extends CrudController
             'fecha_programada' => [...$presencia, 'date', fn ($a, $v, $fallar) => $this->validarAgenda($registro, $v, $fallar)],
             'fecha_realizada' => ['nullable', 'date', 'before_or_equal:today'],
             'situacion' => ['sometimes', Rule::in(array_keys(config('sofia.situaciones_visita')))],
+            // Reprogramar exige la fecha nueva (obs. 37): sin ella la visita quedaba «reprogramada» sin fecha.
+            'fecha_reprogramada' => [
+                Rule::requiredIf(fn () => request('situacion') === 'REPROGRAMADA' && $registro?->situacion !== 'REPROGRAMADA'),
+                'nullable', 'date', 'after_or_equal:today', fn ($a, $v, $fallar) => $this->validarAgenda($registro, $v, $fallar),
+            ],
             // Equipo que se revisa o que falló: obligatorio en las correctivas; debe estar cubierto por el contrato.
             'equipo_id' => [
                 Rule::requiredIf(fn () => request('tipo', $registro?->tipo ?? 'PREVENTIVO') === 'CORRECTIVO' && ! $registro?->equipo_id),
@@ -130,6 +135,13 @@ class VisitaMantenimientoController extends CrudController
         if (($datos['situacion'] ?? null) === 'REALIZADA' && empty($datos['fecha_realizada'])) {
             $datos['fecha_realizada'] = today()->toDateString();
         }
+
+        // La fecha nueva pasa a ser la de la visita (el modelo guarda la anterior en fecha_programada_original).
+        if (! empty($datos['fecha_reprogramada'])) {
+            $datos['fecha_programada'] = $datos['fecha_reprogramada'];
+            $datos['situacion'] = 'REPROGRAMADA';
+        }
+        unset($datos['fecha_reprogramada']);
 
         return $datos;
     }

@@ -166,7 +166,7 @@ export const tecnico = [
       { clave: 'tipo', etiqueta: 'Tipo', valor: (f) => `${sustantivo[f.tipo] ?? f.tipo}${f.nro_visita ? ` #${f.nro_visita}` : ''}` },
       { clave: 'equipo', etiqueta: 'Equipo', valor: (f) => f.equipo?.codigo ?? '—' },
       { clave: 'tecnico', etiqueta: 'Técnico', valor: (f) => (f.tecnico ? `${f.tecnico.nombres} ${f.tecnico.apellidos}` : 'Sin asignar') },
-      { clave: 'fecha_programada', etiqueta: 'Programada', valor: (f) => fecha(f.fecha_programada) },
+      { clave: 'fecha_programada', etiqueta: 'Programada', valor: (f) => (f.fecha_programada_original ? `${fecha(f.fecha_programada)} (antes ${fecha(f.fecha_programada_original)})` : fecha(f.fecha_programada)) },
       { clave: 'fecha_realizada', etiqueta: 'Realizada', valor: (f) => fecha(f.fecha_realizada) },
       { clave: 'situacion', etiqueta: 'Situación', catalogo: 'situaciones_visita' },
       { clave: 'prioridad', etiqueta: 'Prioridad', valor: (f) => (f.prioridad ? PRIORIDAD[f.prioridad]?.texto ?? f.prioridad : f.tipo === 'PREVENTIVO' ? 'Programada' : '—') },
@@ -190,6 +190,8 @@ export const tecnico = [
           // Obligatorio en las correctivas: qué ascensor falló (de los que cubre el contrato).
           { clave: 'equipo_id', etiqueta: 'Equipo (obligatorio en correctivas)', tipo: 'select', remoto: { servicio: 'equiposSofia', depende: 'contrato_id', texto: (e) => [e.codigo, e.descripcion].filter(Boolean).join(' · ') } },
           { clave: 'fecha_programada', etiqueta: 'Fecha programada', tipo: 'fecha', requerido: true },
+          // Reprogramar exige la fecha nueva: la visita pasa a esa fecha y la anterior queda guardada.
+          { clave: 'fecha_reprogramada', etiqueta: 'Nueva fecha (obligatoria al reprogramar)', tipo: 'fecha', valorInicial: () => '' },
           { clave: 'situacion', etiqueta: 'Situación', tipo: 'select', catalogo: 'situaciones_visita', defecto: 'PROGRAMADA' },
           { clave: 'tecnico_id', etiqueta: 'Técnico', tipo: 'select', remoto: { servicio: 'personal', params: { tecnicos: 1 }, texto: (p) => `${p.nombres} ${p.apellidos}` } },
           { clave: 'fecha_realizada', etiqueta: 'Fecha en que se realizó', tipo: 'fecha' },

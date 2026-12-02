@@ -18,6 +18,13 @@ class VisitaMantenimiento extends Auditable
      */
     protected static function booted(): void
     {
+        // Al reprogramar, la visita pasa a la fecha nueva y se guarda la que tenía antes (obs. 37).
+        static::saving(function (self $visita) {
+            if ($visita->exists && $visita->situacion === 'REPROGRAMADA' && $visita->isDirty('fecha_programada') && ! $visita->fecha_programada_original) {
+                $visita->fecha_programada_original = $visita->getOriginal('fecha_programada');
+            }
+        });
+
         static::updated(function (self $visita) {
             if ($visita->wasChanged('situacion') && $visita->situacion === 'REALIZADA') {
                 Emergencia::where('visita_id', $visita->id)->whereIn('situacion', Emergencia::ABIERTAS)->get()
@@ -52,7 +59,7 @@ class VisitaMantenimiento extends Auditable
 
     protected function casts(): array
     {
-        return ['fecha_programada' => 'date:Y-m-d', 'fecha_realizada' => 'date:Y-m-d', 'firmado_en' => 'datetime', 'iniciada_en' => 'datetime', 'objetivo_respuesta_en' => 'datetime', 'asignada_automaticamente' => 'boolean'];
+        return ['fecha_programada_original' => 'date:Y-m-d', 'fecha_programada' => 'date:Y-m-d', 'fecha_realizada' => 'date:Y-m-d', 'firmado_en' => 'datetime', 'iniciada_en' => 'datetime', 'objetivo_respuesta_en' => 'datetime', 'asignada_automaticamente' => 'boolean'];
     }
 
     public function contrato()

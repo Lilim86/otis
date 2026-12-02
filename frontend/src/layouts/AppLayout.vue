@@ -1,4 +1,5 @@
 <script setup>
+import { empresa } from '@/empresa'
 import { ref, computed, watch } from 'vue'
 import { RouterLink, RouterView, useRouter, useRoute } from 'vue-router'
 import { useSesionStore } from '@/stores/sesion'
@@ -43,7 +44,7 @@ async function salir() {
     <header class="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-noche/80 px-4 py-3 backdrop-blur-md lg:hidden">
       <RouterLink :to="{ name: 'dashboard' }" class="flex items-center gap-2">
         <span class="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-oro-300 to-oro-600 font-titulo text-[11px] font-extrabold text-noche">CGI</span>
-        <span class="font-titulo text-sm font-bold text-white">CGI Ltda. – OTIS</span>
+        <span class="font-titulo text-sm font-bold text-white">{{ empresa.nombre }}</span>
       </RouterLink>
       <div class="flex items-center gap-1 text-white">
         <NotificacionesPedidos v-if="sesion.puede('pedidos-catalogo.ver')" />
@@ -57,7 +58,7 @@ async function salir() {
     >
       <RouterLink :to="{ name: 'inicio' }" class="hidden items-center gap-3 border-b border-white/10 px-5 py-5 lg:flex" title="Ver la portada">
         <span class="grid size-10 place-items-center rounded-xl bg-gradient-to-br from-oro-300 to-oro-600 font-titulo text-sm font-extrabold text-noche shadow-lg shadow-oro-500/20">CGI</span>
-        <span class="leading-tight"><span class="block font-titulo font-bold text-white">CGI Ltda. – OTIS</span><span class="block text-[10px] uppercase tracking-[0.3em] text-white/40">Sistema de gestión</span></span>
+        <span class="leading-tight"><span class="block font-titulo font-bold text-white">{{ empresa.nombre }}</span><span class="block text-[10px] uppercase tracking-[0.3em] text-white/40">Sistema de gestión</span></span>
       </RouterLink>
 
       <nav class="space-y-1 px-3 py-5 text-sm" aria-label="Menú del sistema">

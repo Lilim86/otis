@@ -34,6 +34,6 @@
         <div class="w-full max-w-md bg-white rounded-2xl shadow-xl shadow-marca-900/10 border border-oro-200/60 px-8 py-9">
             {{ $slot }}
         </div>
-        <p class="mt-6 text-xs text-gray-400">Sistema OTIS · LILIM</p>
+        <p class="mt-6 text-xs text-gray-400">{{ config('sofia.emisor.nombre_comercial') }} · Sistema LILIM</p>
     </main>
 </div>

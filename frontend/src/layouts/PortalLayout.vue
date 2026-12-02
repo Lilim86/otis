@@ -1,4 +1,5 @@
 <script setup>
+import { empresa } from '@/empresa'
 import { ref } from 'vue'
 import { RouterLink, RouterView, useRouter } from 'vue-router'
 import { useSesionStore } from '@/stores/sesion'
@@ -27,7 +28,8 @@ async function salir() {
     <header class="bg-gradient-to-r from-marca-950 via-marca-900 to-marca-800 text-white shadow-lg">
       <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
         <div>
-          <div class="font-display text-2xl font-extrabold tracking-[0.3em] text-oro-300">OTIS</div>
+          <!-- La misma marca en todo el sistema (obs. 41): sale de empresa.js. -->
+          <div class="font-display text-xl font-extrabold tracking-wide text-oro-300">{{ empresa.nombre }}</div>
           <div class="text-[10px] uppercase tracking-[0.35em] text-oro-200/70">Portal del cliente</div>
         </div>
         <div class="hidden text-right leading-tight sm:block">

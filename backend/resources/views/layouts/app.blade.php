@@ -14,8 +14,8 @@
         <aside class="w-64 h-full bg-gradient-to-b from-marca-950 via-marca-900 to-marca-800 text-white flex flex-col shadow-2xl z-20 border-r border-oro-500/30">
             <!-- Título -->
             <div class="h-20 flex flex-col items-center justify-center border-b border-oro-500/40 shrink-0">
-                <h2 class="font-display text-3xl font-black tracking-[0.35em] text-oro-300">OTIS</h2>
-                <span class="text-[10px] uppercase tracking-[0.4em] text-oro-200/70">LILIM</span>
+                <h2 class="font-display text-xl font-black tracking-wide text-oro-300">{{ config('sofia.emisor.nombre_comercial') }}</h2>
+                <span class="text-[10px] uppercase tracking-[0.4em] text-oro-200/70">Sistema de gestión</span>
             </div>
             
             <!-- Menú (Aquí ocurre la magia del Scroll) -->

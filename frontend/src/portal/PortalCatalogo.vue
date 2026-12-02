@@ -68,7 +68,7 @@ async function confirmar() {
 <template>
   <div>
     <h1 class="font-display text-2xl font-bold text-marca-900">Catálogo</h1>
-    <p class="mt-1 text-sm text-slate-500">Elige tu equipo y agenda un pedido: el gerente lo atenderá en un plazo de {{ diasHabiles }} días hábiles.</p>
+    <p class="mt-1 text-sm text-slate-500">Elige tu equipo y solicita una cotización: el gerente te atenderá en un plazo de {{ diasHabiles }} días hábiles.</p>
 
     <p v-if="aviso.texto" class="mt-3 flex items-start justify-between gap-3 rounded px-3 py-2 text-sm" :class="aviso.tipo === 'ok' ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'" role="status">
       <span>{{ aviso.texto }}</span>
@@ -100,14 +100,14 @@ async function confirmar() {
           </dl>
           <div class="mt-4 flex items-center justify-between gap-3">
             <a v-if="p.catalogo_url" :href="p.catalogo_url" target="_blank" rel="noopener noreferrer" class="text-sm text-marca-600 hover:underline">Ficha completa (PDF)</a>
-            <button class="ml-auto rounded bg-marca-900 px-5 py-2 text-sm font-medium text-white hover:bg-marca-700" @click="comprar(p)">Comprar</button>
+            <button class="ml-auto rounded bg-marca-900 px-5 py-2 text-sm font-medium text-white hover:bg-marca-700" @click="comprar(p)">Solicitar cotización</button>
           </div>
         </div>
       </article>
     </div>
 
     <section v-if="pedidos.length" class="mt-8">
-      <h2 class="font-display text-xl font-bold text-marca-900">Mis pedidos</h2>
+      <h2 class="font-display text-xl font-bold text-marca-900">Mis solicitudes de cotización</h2>
       <div class="mt-3 overflow-x-auto rounded-lg bg-white shadow-sm">
         <table class="min-w-full text-left text-sm">
           <thead class="bg-slate-50 text-xs uppercase text-slate-500">
@@ -138,7 +138,7 @@ async function confirmar() {
 
     <div v-if="elegido" class="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-black/50 p-4" @mousedown.self="elegido = null">
       <form class="my-8 w-full max-w-lg rounded-lg bg-white p-6 shadow-xl" @submit.prevent="confirmar">
-        <h2 class="text-lg font-bold text-marca-900">Agendar pedido</h2>
+        <h2 class="text-lg font-bold text-marca-900">Solicitar cotización</h2>
         <p class="mt-1 text-sm text-slate-600">{{ elegido.nombre }} · {{ elegido.categoria }}</p>
 
         <label class="mt-4 block text-sm">
@@ -168,7 +168,7 @@ async function confirmar() {
 
         <div class="mt-5 flex justify-end gap-3">
           <button type="button" class="rounded border border-slate-300 px-4 py-2 text-sm" @click="elegido = null">Cancelar</button>
-          <button :disabled="enviando" class="rounded bg-marca-900 px-4 py-2 text-sm font-medium text-white hover:bg-marca-700 disabled:opacity-60">{{ enviando ? 'Agendando…' : 'Confirmar pedido' }}</button>
+          <button :disabled="enviando" class="rounded bg-marca-900 px-4 py-2 text-sm font-medium text-white hover:bg-marca-700 disabled:opacity-60">{{ enviando ? 'Enviando…' : 'Enviar solicitud' }}</button>
         </div>
       </form>
     </div>

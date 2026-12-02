@@ -35,6 +35,25 @@ class PortalClienteController extends Controller
         return Contrato::where('empresa_id', $this->empresaId($request))->aprobados();
     }
 
+    /** «Vigente» = aprobado y dentro de sus fechas (obs. 38). Los contratos del portal ya son solo los APR. */
+    private static function vigente(Contrato $c): bool
+    {
+        return $c->estado_registro === 'APR' && Carbon::parse($c->fecha_inicio)->lte(today()) && Carbon::parse($c->fecha_fin)->gte(today());
+    }
+
+    /**
+     * Equipos que ve el cliente (obs. 36): solo los activos cubiertos por sus contratos vigentes, por edificio.
+     *
+     * @return Collection<int, Collection<int, Equipo>> clave: edificio_id
+     */
+    private function equiposCubiertos(Request $request): Collection
+    {
+        $servicio = app(\App\Services\ContratoService::class);
+
+        return $this->contratos($request)->get()->filter(fn (Contrato $c) => self::vigente($c))
+            ->groupBy('edificio_id')->map(fn ($cs) => $cs->flatMap(fn (Contrato $c) => $servicio->equiposDe($c))->unique('id')->sortBy('codigo')->values());
+    }
+
     private function contratoPropio(Request $request, int $id): Contrato
     {
         return $this->contratos($request)->findOrFail($id);
@@ -47,7 +66,7 @@ class PortalClienteController extends Controller
         $empresa = $request->user()->empresa;
         $contratos = $this->contratos($request)->with('edificio')->get();
         $ids = $contratos->pluck('id');
-        $edificios = $contratos->pluck('edificio_id')->merge(Edificio::where('empresa_id', $empresa->id)->pluck('id'))->unique();
+        $cubiertos = $this->equiposCubiertos($request);
 
         $visitas = VisitaMantenimiento::with('contrato.edificio')->whereIn('contrato_id', $ids);
         // Reglas únicas de «próxima» y «atrasada» (las mismas del panel y del cronograma).
@@ -61,9 +80,9 @@ class PortalClienteController extends Controller
 
         return response()->json(['data' => [
             'empresa' => ['id' => $empresa->id, 'denominacion' => $empresa->denominacion, 'nit' => $empresa->nit],
-            'contratos_vigentes' => $contratos->filter(fn ($c) => Carbon::parse($c->fecha_fin)->gte(today()))->count(),
-            'edificios' => $edificios->count(),
-            'equipos' => Equipo::whereIn('edificio_id', $edificios)->count(),
+            'contratos_vigentes' => $contratos->filter(fn ($c) => self::vigente($c))->count(),
+            'edificios' => $cubiertos->count(),
+            'equipos' => $cubiertos->sum(fn ($g) => $g->count()),
             'proxima_visita' => $proxima ? $this->visita($proxima) + ['dias' => (int) today()->diffInDays($proxima->fecha_programada, false)] : null,
             'ultima_visita' => $ultima ? $this->visita($ultima) : null,
             'visitas_atrasadas' => (clone $visitas)->atrasadas()->count(),
@@ -96,7 +115,7 @@ class PortalClienteController extends Controller
                 'id' => $c->id, 'codigo' => $c->codigo_contrato ?? "#{$c->id}",
                 'edificio' => $c->edificio?->denominacion, 'ubicacion' => $ubicacion->de($c->edificio),
                 'fecha_inicio' => Carbon::parse($c->fecha_inicio)->toDateString(), 'fecha_fin' => Carbon::parse($c->fecha_fin)->toDateString(),
-                'vigente' => Carbon::parse($c->fecha_fin)->gte(today()),
+                'vigente' => self::vigente($c),
                 'monto_total' => (float) $c->monto_total, 'cobrado_bs' => $s['cobrado'],
                 'saldo_bs' => $s['por_cobrar'], 'vencido_bs' => $s['vencido'],
                 'visitas_programadas' => $visitas->count(), 'visitas_realizadas' => $visitas->where('situacion', 'REALIZADA')->count(),
@@ -110,11 +129,12 @@ class PortalClienteController extends Controller
         return response()->json(['data' => $filas]);
     }
 
-    /** Edificios del cliente con sus equipos (ascensores) y la fecha de su último mantenimiento. */
+    /** Edificios del cliente con los equipos que cubren sus contratos vigentes y la fecha de su último mantenimiento. */
     public function equipos(Request $request): JsonResponse
     {
         $contratos = $this->contratos($request)->get();
-        $edificios = Edificio::with('equipos')->whereIn('id', $contratos->pluck('edificio_id')->merge(Edificio::where('empresa_id', $this->empresaId($request))->pluck('id'))->unique())->get();
+        $cubiertos = $this->equiposCubiertos($request);
+        $edificios = Edificio::whereIn('id', $cubiertos->keys())->orderBy('denominacion')->get();
         $ubicacion = new UbicacionResolver;
 
         $ultimas = VisitaMantenimiento::whereIn('contrato_id', $contratos->pluck('id'))->where('situacion', 'REALIZADA')
@@ -123,7 +143,7 @@ class PortalClienteController extends Controller
         return response()->json(['data' => $edificios->map(fn (Edificio $e) => [
             'id' => $e->id, 'codigo' => $e->codigo_edificio, 'denominacion' => $e->denominacion, 'tipo' => config('sofia.tipos_edificacion')[$e->tipo_edificacion] ?? $e->tipo_edificacion,
             'ubicacion' => $ubicacion->de($e), 'ultimo_mantenimiento' => isset($ultimas[$e->id]) ? Carbon::parse($ultimas[$e->id])->toDateString() : null,
-            'equipos' => $e->equipos->map(fn ($q) => ['id' => $q->id, 'codigo' => $q->codigo, 'descripcion' => $q->descripcion, 'marca' => $q->marca, 'modelo' => $q->modelo, 'paradas' => $q->paradas])->values(),
+            'equipos' => ($cubiertos[$e->id] ?? collect())->map(fn ($q) => ['id' => $q->id, 'codigo' => $q->codigo, 'descripcion' => $q->descripcion, 'marca' => $q->marca, 'modelo' => $q->modelo, 'paradas' => $q->paradas])->values(),
         ])->values()]);
     }
 
@@ -135,6 +155,8 @@ class PortalClienteController extends Controller
             'id' => $v->id, 'contrato_id' => $v->contrato_id, 'contrato' => $v->contrato?->codigo_contrato ?? "#{$v->contrato_id}",
             'edificio' => $v->contrato?->edificio?->denominacion, 'tipo' => $v->tipo, 'nro_visita' => $v->nro_visita,
             'fecha_programada' => $v->fecha_programada?->toDateString(), 'fecha_realizada' => $v->fecha_realizada?->toDateString(),
+            // Si se reprogramó: la fecha que tenía antes (la vigente es fecha_programada).
+            'fecha_original' => $v->fecha_programada_original?->toDateString(),
             'equipo' => $v->equipo ? ['id' => $v->equipo->id, 'codigo' => $v->equipo->codigo] : null,
             'situacion' => $v->situacion, 'tecnico' => $v->tecnico ? trim("{$v->tecnico->nombres} {$v->tecnico->apellidos}") : null,
             'descripcion' => $v->descripcion, 'informe' => $v->informe, 'calificacion' => $v->calificacion, 'comentario_cliente' => $v->comentario_cliente,
@@ -178,7 +200,7 @@ class PortalClienteController extends Controller
         ]);
 
         $contrato = $this->contratoPropio($request, $d['contrato_id']);
-        abort_unless(Carbon::parse($contrato->fecha_fin)->gte(today()), 422, 'El contrato ya no está vigente.');
+        abort_unless(self::vigente($contrato), 422, 'El contrato no está vigente.');
         $motivo = app(\App\Services\ContratoService::class)->bloqueo($contrato->load(['edificio', 'empresa']));
         abort_if($motivo !== null, 422, (string) $motivo);
 

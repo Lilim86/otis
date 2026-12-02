@@ -1,4 +1,5 @@
 <script setup>
+import { empresa } from '@/empresa'
 import { computed, onMounted } from 'vue'
 import { RouterLink, RouterView, useRouter } from 'vue-router'
 import { useSesionStore } from '@/stores/sesion'
@@ -41,7 +42,7 @@ async function salir() {
           </div>
           <div class="leading-tight">
             <div class="text-sm font-semibold">{{ sesion.usuario?.name }}</div>
-            <div class="text-[11px] uppercase tracking-[0.25em] text-emerald-300/80">Cobranza en campo</div>
+            <div class="text-[11px] uppercase tracking-[0.25em] text-emerald-300/80">{{ empresa.nombre }} · Cobranza en campo</div>
           </div>
         </div>
 
