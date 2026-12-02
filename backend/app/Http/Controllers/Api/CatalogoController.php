@@ -26,6 +26,11 @@ class CatalogoController extends Controller
         $datos['criticidades'] = collect(config('sofia.criticidades'))
             ->map(fn ($c, $codigo) => ['codigo' => $codigo, 'etiqueta' => $c['etiqueta'], 'descripcion' => $c['descripcion'], 'peso' => $c['peso']])->values();
 
+        // Checklist de la visita (obs. 47): puntos y estados.
+        foreach (['puntos' => 'checklist_puntos', 'estados' => 'checklist_estados'] as $origen => $clave) {
+            $datos[$clave] = collect(config("sofia.checklist_visita.{$origen}"))->map(fn ($etiqueta, $codigo) => ['codigo' => $codigo, 'etiqueta' => $etiqueta])->values();
+        }
+
         $datos['regionales'] = Departamento::orderBy('nombre')->get(['id', 'nombre']);
 
         return response()->json(['data' => $datos]);

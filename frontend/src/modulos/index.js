@@ -58,9 +58,9 @@ export const menu = [
     grupo: 'Técnico',
     items: de('emergencias', 'equipos', 'visitas-mantenimiento', 'ordenes-mantenimiento', 'clasificadores-tecnicos'),
     enlaces: [
-      { titulo: 'Bandeja de emergencias', ruta: 'emergencias-bandeja', permiso: 'emergencias.ver' },
+      { titulo: 'Bandeja de emergencias', ruta: 'emergencias-bandeja', permiso: 'emergencias.ver', noCampo: true },
       { titulo: 'Mi ruta', ruta: 'tecnico-ruta', soloTecnico: true },
-      { titulo: 'Cronograma y técnicos', ruta: 'cronograma', permiso: 'visitas-mantenimiento.ver' },
+      { titulo: 'Cronograma y técnicos', ruta: 'cronograma', permiso: 'visitas-mantenimiento.ver', noCampo: true },
       { titulo: 'Ingeniería: rutas y confiabilidad', ruta: 'ingenieria', permiso: 'ingenieria.ver' },
     ],
   },

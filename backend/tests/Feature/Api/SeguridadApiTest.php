@@ -243,9 +243,9 @@ class SeguridadApiTest extends TestCase
         $this->assertTrue($ana->hasRole('Comercial'));
 
         Livewire::test(GestionUsuarios::class)
-            ->call('editar', $ana->id)->set('rol', 'Técnico')->set('name', 'Ana P.')->call('guardar');
+            ->call('editar', $ana->id)->set('rol', 'Técnico supervisor')->set('name', 'Ana P.')->call('guardar');
         $ana->refresh();
-        $this->assertTrue($ana->hasRole('Técnico'));
+        $this->assertTrue($ana->hasRole('Técnico supervisor'));
         $this->assertFalse($ana->hasRole('Comercial'));
         $this->assertSame('Ana P.', $ana->name);
 

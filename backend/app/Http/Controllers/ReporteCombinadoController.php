@@ -17,7 +17,7 @@ class ReporteCombinadoController extends Controller
 
     public function catalogo(Request $request): JsonResponse
     {
-        return response()->json(['data' => $this->reportes->disponibles($request->user())]);
+        return response()->json(['data' => $request->user()->esTecnicoDeCampo() ? [] : $this->reportes->disponibles($request->user())]);
     }
 
     public function ver(Request $request, string $clave, ?string $formato = null): Response
@@ -26,6 +26,7 @@ class ReporteCombinadoController extends Controller
         abort_unless(in_array($formato, ['json', 'xlsx', 'csv', 'pdf'], true), 422, 'Formato no válido.');
         abort_unless(isset(ReporteCombinadoService::CATALOGO[$clave]), 404, 'Reporte no encontrado.');
         abort_unless($this->reportes->puede($request->user(), $clave), 403, 'No tienes acceso a este reporte.');
+        abort_if($request->user()->esTecnicoDeCampo(), 403, 'Los reportes generales no están disponibles para el técnico de campo.');
 
         $reporte = $this->reportes->generar($clave, $this->filtros($request));
 

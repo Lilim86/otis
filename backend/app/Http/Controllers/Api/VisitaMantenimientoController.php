@@ -19,6 +19,8 @@ class VisitaMantenimientoController extends CrudController
 {
     protected string $modelo = VisitaMantenimiento::class;
 
+    protected ?string $soloDelTecnico = 'tecnico_id';
+
     protected ?array $agruparPor = ['situacion', 'sofia.situaciones_visita'];
 
     protected array $con = ['contrato.empresa', 'contrato.edificio', 'tecnico', 'equipo:id,codigo,descripcion,edificio_id'];
@@ -118,6 +120,7 @@ class VisitaMantenimientoController extends CrudController
     /** Tablero del cronograma: qué técnico está en qué visita, su carga y lo que falta asignar. */
     public function tablero(Request $request, TableroTecnicosService $tablero): JsonResponse
     {
+        abort_if($request->user()?->esTecnicoDeCampo(), 403, 'El cronograma de todos los técnicos es de la supervisión: tu agenda está en «Mi ruta».');
         $f = $request->validate(['desde' => ['nullable', 'date'], 'hasta' => ['nullable', 'date', 'after_or_equal:desde']]);
 
         return response()->json(['data' => $tablero->armar($f['desde'] ?? today()->subDays(7)->toDateString(), $f['hasta'] ?? today()->addDays(30)->toDateString())]);
@@ -169,8 +172,23 @@ class VisitaMantenimientoController extends CrudController
     }
 
     /** Informe de la visita en PDF (con la firma del cliente si ya la dio). */
+    /** Personal técnico activo (regla única de técnico), para el combo «Técnico» de la visita. */
+    public function tecnicos(): JsonResponse
+    {
+        return response()->json(['data' => \App\Models\Personal::tecnicos()->orderBy('apellidos')->orderBy('nombres')->get(['id', 'nombres', 'apellidos'])]);
+    }
+
+    /** Foto que dejó el técnico al cerrar la visita (obs. 47). */
+    public function foto(string $id)
+    {
+        $visita = $this->buscarRegistro($id);
+        abort_unless($visita->foto_path && \Illuminate\Support\Facades\Storage::exists($visita->foto_path), 404, 'Esta visita no tiene foto.');
+
+        return \Illuminate\Support\Facades\Storage::response($visita->foto_path);
+    }
+
     public function informe(string $id, ComprobanteService $comprobantes)
     {
-        return $comprobantes->informeVisita(VisitaMantenimiento::findOrFail($id))->stream("Informe_visita_{$id}.pdf");
+        return $comprobantes->informeVisita($this->buscarRegistro($id))->stream("Informe_visita_{$id}.pdf");
     }
 }

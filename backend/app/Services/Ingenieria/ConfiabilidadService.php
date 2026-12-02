@@ -98,6 +98,7 @@ class ConfiabilidadService
             ->where('tipo', 'PREVENTIVO')->whereIn('situacion', ['PROGRAMADA', 'REPROGRAMADA'])->whereDate('fecha_programada', '>=', today())
             ->orderBy('fecha_programada')->firstOrFail();
 
+        $visita->forceFill(['adelantada_por_riesgo' => true, 'alerta_atraso_en' => null]);
         $visita->update([
             'fecha_programada' => $this->cronograma->sumarDiasHabiles(today(), 1)->toDateString(), 'situacion' => 'REPROGRAMADA', 'orden_ruta' => null,
             'descripcion' => trim(($visita->descripcion ?? '').' · Adelantada por riesgo de falla'),

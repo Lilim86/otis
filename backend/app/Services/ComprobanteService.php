@@ -240,7 +240,10 @@ class ComprobanteService
             'programada' => $v->fecha_programada?->format('d/m/Y'), 'realizada' => $v->fecha_realizada?->format('d/m/Y'),
             'tecnico' => $v->tecnico ? trim("{$v->tecnico->nombres} {$v->tecnico->apellidos}") : null,
             'situacion' => config('sofia.situaciones_visita')[$v->situacion] ?? $v->situacion,
-            'equipos' => $edificio?->equipos->map(fn ($e) => ['codigo' => $e->codigo, 'descripcion' => $e->descripcion, 'detalle' => trim("{$e->marca} {$e->modelo}")])->all() ?? [],
+            // Solo los equipos de la visita: el suyo o los que cubre el contrato (obs. 46), con su checklist (obs. 47).
+            'equipos' => ($v->equipo ? collect([$v->equipo]) : app(ContratoService::class)->equiposDe($v->contrato))
+                ->map(fn ($e) => ['codigo' => $e->codigo, 'descripcion' => $e->descripcion, 'detalle' => trim("{$e->marca} {$e->modelo}"),
+                    'checklist' => collect($v->checklist[$e->id] ?? [])->mapWithKeys(fn ($estado, $punto) => [config("sofia.checklist_visita.puntos.{$punto}", $punto) => config("sofia.checklist_visita.estados.{$estado}", $estado)])->all()])->values()->all(),
             'descripcion' => $v->descripcion, 'informe' => $v->informe, 'firma' => $v->firma_cliente, 'firmado_por' => $v->firmado_por,
             'firmado_en' => $v->firmado_en?->format('d/m/Y H:i'), 'calificacion' => $v->calificacion,
         ]])->setPaper('letter');

@@ -45,6 +45,7 @@ class Emergencia extends Auditable
             'personas_atrapadas' => 'boolean',
             'objetivo_horas' => 'integer',
             'alerta_supervisor_en' => 'datetime',
+            'alerta_atraso_en' => 'datetime',
             'confianza_sugerencia' => 'float',
             'fecha_asignacion' => 'datetime',
             'fecha_llegada' => 'datetime',

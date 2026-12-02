@@ -45,6 +45,8 @@ class DashboardService
                 'tecnicos' => $t['tecnicos']->map(fn ($x) => collect($x)->except('proximas')->all())->values(),
             ];
             $resumen['graficos']['visitas_mensual'] = $this->visitasMensual();
+            // Obs. 48: lo urgente que se atrasó (P1/P2 vencidas y visitas adelantadas por riesgo).
+            $resumen['atrasos_criticos'] = app(AtrasosCriticosService::class)->pendientes();
         }
 
         if ($this->puede($usuario, 'insumos.ver')) {
@@ -59,6 +61,11 @@ class DashboardService
 
     private function puede(?User $usuario, string $permiso): bool
     {
+        // El técnico de campo no recibe los bloques del panel (clientes, cronograma de todos, almacén): su inicio es Mi ruta.
+        if ($usuario?->esTecnicoDeCampo()) {
+            return false;
+        }
+
         return ! config('sofia.permisos_activos') || ! $usuario || $usuario->id === 1 || $usuario->can($permiso);
     }
 

@@ -46,6 +46,7 @@ export const comprobantes = {
 }
 
 export const informeVisitaPdf = (visitaId) => abrirArchivo(`/api/visitas-mantenimiento/${visitaId}/informe`)
+export const fotoVisita = (visitaId) => abrirArchivo(`/api/visitas-mantenimiento/${visitaId}/foto`)
 export const comprobantePagoCliente = (pagoId) => abrirArchivo(`/api/pagos-clientes/${pagoId}/comprobante`)
 
 // ---- Recursos humanos -----------------------------------------------------------

@@ -150,3 +150,8 @@ export const pagosClientes = {
   /** Rechazar un pago exige decir el motivo. */
   rechazar: (id, motivo) => http.post(`/api/pagos-clientes/${id}/anular`, { motivo_rechazo: motivo }).then((r) => r.data.data),
 }
+
+// Técnicos que se pueden asignar a una visita u orden (sin pasar por el módulo de RRHH).
+export const tecnicosAsignables = {
+  todos: () => http.get('/api/visitas-mantenimiento/tecnicos').then((r) => r.data.data),
+}

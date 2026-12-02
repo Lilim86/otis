@@ -103,6 +103,15 @@ class User extends Authenticatable
         return $this->personal_id !== null && (bool) $this->personal?->esTecnico();
     }
 
+    /**
+     * Técnico de campo (obs. 42): solo ve lo suyo (sus visitas y sus emergencias) y no opera nada más.
+     * El Administrador nunca queda limitado.
+     */
+    public function esTecnicoDeCampo(): bool
+    {
+        return $this->id !== 1 && $this->hasRole(\Database\Seeders\PermisosSeeder::TECNICO_CAMPO) && ! $this->hasRole('Administrador');
+    }
+
     /** Usa el portal del cobrador: tiene el rol y está enlazado a su persona cobradora. */
     public function esCobrador(): bool
     {

@@ -57,7 +57,9 @@ const router = createRouter({
   ],
 })
 
-const inicioDe = (u) => (u.es_cliente ? 'portal-inicio' : u.es_cobrador ? 'cobrador-ruta' : 'dashboard')
+// El técnico de campo empieza en «Mi ruta» (obs. 44): el panel general es de la oficina.
+const inicioDe = (u) => (u.es_cliente ? 'portal-inicio' : u.es_cobrador ? 'cobrador-ruta' : u.es_tecnico_campo ? 'tecnico-ruta' : 'dashboard')
+const SOLO_OFICINA = ['dashboard', 'reportes', 'cronograma', 'emergencias-bandeja', 'ingenieria']
 
 router.beforeEach(async (to) => {
   const sesion = useSesionStore()
@@ -72,6 +74,7 @@ router.beforeEach(async (to) => {
     const zona = to.matched.some((r) => r.meta.portal) ? 'portal' : to.matched.some((r) => r.meta.cobrador) ? 'cobrador' : 'sistema'
     const suya = u.es_cliente ? 'portal' : u.es_cobrador ? 'cobrador' : 'sistema'
     if (zona !== suya) return { name: inicioDe(u) }
+    if (u.es_tecnico_campo && SOLO_OFICINA.includes(to.name)) return { name: 'tecnico-ruta' }
   }
 })
 

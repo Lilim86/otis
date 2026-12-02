@@ -103,6 +103,7 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo, $soloLectura)
         'permisos_activos' => (bool) config('sofia.permisos_activos'),
         'es_cliente' => $request->user()->empresa_id !== null,
         'es_tecnico' => $request->user()->esTecnico(),
+        'es_tecnico_campo' => $request->user()->esTecnicoDeCampo(),
         'es_cobrador' => $request->user()->esCobrador(),
         'empresa' => $request->user()->empresa?->only(['id', 'denominacion']),
     ]);
@@ -114,6 +115,11 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo, $soloLectura)
         Route::post('visitas/{id}/completar', [TecnicoController::class, 'completar']);
         Route::get('materiales', [TecnicoController::class, 'materiales']);
         Route::get('herramientas', [TecnicoController::class, 'herramientas']);
+        Route::post('visitas/{id}/foto', [TecnicoController::class, 'foto'])->whereNumber('id');
+        // Sus emergencias, arriba en Mi ruta (obs. 44).
+        Route::get('emergencias', [TecnicoController::class, 'emergencias']);
+        Route::post('emergencias/{id}/llegue', [TecnicoController::class, 'llegue'])->whereNumber('id');
+        Route::post('emergencias/{id}/cerrar', [TecnicoController::class, 'cerrarEmergencia'])->whereNumber('id');
     });
 
     // Portal del cobrador: su ruta por los edificios que tiene asignados, sus cobros y la rendición a Tesorería.
@@ -171,11 +177,12 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo, $soloLectura)
 
     Route::get('catalogos', [CatalogoController::class, 'index']);
     Route::get('dashboard/resumen', [DashboardController::class, 'resumen']);
-    Route::get('reportes/seguimiento', [InformeController::class, 'seguimiento']);
-    Route::get('reportes/cobranzas', [InformeController::class, 'cobranzas']);
-    Route::get('reportes/inventario', [InformeController::class, 'inventario']);
-    Route::get('alertas', [InformeController::class, 'alertas']);
-    Route::get('reportes/kardex', [ReporteController::class, 'kardexPdf']);
+    // Reportes: cada uno exige ver el módulo del que sale (antes bastaba con iniciar sesión).
+    Route::get('reportes/seguimiento', [InformeController::class, 'seguimiento'])->middleware('can:modulo,cobranzas,cuotas-contrato');
+    Route::get('reportes/cobranzas', [InformeController::class, 'cobranzas'])->middleware('can:modulo,cobranzas');
+    Route::get('reportes/inventario', [InformeController::class, 'inventario'])->middleware('can:modulo,insumos,almacenes');
+    Route::get('alertas', [InformeController::class, 'alertas']); // el permiso depende del tipo (ver InformeController)
+    Route::get('reportes/kardex', [ReporteController::class, 'kardexPdf'])->middleware('can:modulo,insumos,movimientos-almacen');
     // Reportes combinados de tablas, según los módulos que el rol puede ver.
     Route::get('reportes/combinados', [ReporteCombinadoController::class, 'catalogo']);
     Route::get('reportes/combinados/{clave}', [ReporteCombinadoController::class, 'ver']);
@@ -239,9 +246,12 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo, $soloLectura)
     Route::post('citas/{id}/visto', [CitaController::class, 'marcarVista'])->middleware('permiso');
     $modulo('citas', CitaController::class);
     Route::get('visitas-mantenimiento/tablero', [VisitaMantenimientoController::class, 'tablero'])->middleware('permiso');
+    // Técnicos que se pueden asignar a una visita: el supervisor los elige sin necesitar el módulo de RRHH.
+    Route::get('visitas-mantenimiento/tecnicos', [VisitaMantenimientoController::class, 'tecnicos'])->middleware('permiso');
     Route::post('visitas-mantenimiento/autoasignar', [VisitaMantenimientoController::class, 'autoasignar'])->middleware('permiso');
     Route::post('visitas-mantenimiento/generar', [VisitaMantenimientoController::class, 'generar'])->middleware('permiso');
     Route::get('visitas-mantenimiento/{id}/informe', [VisitaMantenimientoController::class, 'informe'])->middleware('permiso');
+    Route::get('visitas-mantenimiento/{id}/foto', [VisitaMantenimientoController::class, 'foto'])->whereNumber('id')->middleware('permiso');
     Route::get('pagos-clientes/{id}/comprobante', [PagoClienteController::class, 'comprobante'])->middleware('permiso');
     $modulo('visitas-mantenimiento', VisitaMantenimientoController::class);
     $modulo('pagos-clientes', PagoClienteController::class, true);

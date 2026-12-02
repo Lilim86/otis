@@ -94,7 +94,7 @@ class ClienteDemoSeeder extends Seeder
 
         // Las próximas visitas quedan asignadas al técnico demo, que entra con su propio usuario.
         VisitaMantenimiento::where('contrato_id', $contrato->id)->where('situacion', 'PROGRAMADA')->orderBy('fecha_programada')->limit(3)->update(['tecnico_id' => $tecnico->id]);
-        $this->usuario('tecnico.demo', 'Técnico Demo', 'tecnico.demo@example.com', 'Tecnico123!', 'Técnico', ['personal_id' => $tecnico->id]);
+        $this->usuario('tecnico.demo', 'Técnico Demo', 'tecnico.demo@example.com', 'Tecnico123!', PermisosSeeder::TECNICO_CAMPO, ['personal_id' => $tecnico->id]);
 
         // El cliente demo también aparece del lado de la empresa: avisos de mantenimiento, agenda del gerente y cobros.
         VisitaMantenimiento::firstOrCreate(['contrato_id' => $contrato->id, 'tipo' => 'CORRECTIVO', 'descripcion' => '[URGENTE] El ascensor se detiene entre pisos (demo)'], [

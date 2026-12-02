@@ -221,7 +221,7 @@ class ComprobantesYExtrasApiTest extends TestCase
     private function tecnicoUser(?Personal $p = null): User
     {
         $u = User::factory()->create(['personal_id' => ($p ?? $this->tecnico)->id]);
-        $u->assignRole('Técnico');
+        $u->assignRole('Técnico de campo');
 
         return $u;
     }

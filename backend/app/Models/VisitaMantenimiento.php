@@ -59,7 +59,7 @@ class VisitaMantenimiento extends Auditable
 
     protected function casts(): array
     {
-        return ['fecha_programada_original' => 'date:Y-m-d', 'fecha_programada' => 'date:Y-m-d', 'fecha_realizada' => 'date:Y-m-d', 'firmado_en' => 'datetime', 'iniciada_en' => 'datetime', 'objetivo_respuesta_en' => 'datetime', 'asignada_automaticamente' => 'boolean'];
+        return ['fecha_programada_original' => 'date:Y-m-d', 'fecha_programada' => 'date:Y-m-d', 'fecha_realizada' => 'date:Y-m-d', 'firmado_en' => 'datetime', 'iniciada_en' => 'datetime', 'objetivo_respuesta_en' => 'datetime', 'asignada_automaticamente' => 'boolean', 'checklist' => 'array', 'adelantada_por_riesgo' => 'boolean', 'alerta_atraso_en' => 'datetime'];
     }
 
     public function contrato()

@@ -146,6 +146,20 @@ abstract class CrudController extends Controller
         return response()->json(['data' => $datos]);
     }
 
+    /**
+     * Columna con el técnico (personal_id) del registro: el técnico de campo solo ve y abre los suyos (obs. 42).
+     * Se aplica en el listado, las estadísticas, la papelera y al buscar un registro por id: la regla vive en la API.
+     */
+    protected ?string $soloDelTecnico = null;
+
+    protected function limitarAlTecnico(Builder $consulta): void
+    {
+        $usuario = request()->user();
+        if ($this->soloDelTecnico && $usuario?->esTecnicoDeCampo()) {
+            $consulta->where($consulta->getModel()->qualifyColumn($this->soloDelTecnico), $usuario->personal_id ?? 0);
+        }
+    }
+
     /** Columna para el gráfico de distribución de la pantalla: [columna, clave de config con las etiquetas]. */
     protected ?array $agruparPor = null;
 
@@ -207,6 +221,7 @@ abstract class CrudController extends Controller
 
     private function aplicarFiltros(Builder $consulta, Request $request): void
     {
+        $this->limitarAlTecnico($consulta);
         $this->filtrosExtra($consulta, $request);
 
         foreach ($this->filtros as $columna) {
@@ -428,7 +443,7 @@ abstract class CrudController extends Controller
 
     protected function buscarRegistro(string $id): Model
     {
-        return $this->modelo::findOrFail($id);
+        return $this->modelo::query()->tap(fn ($q) => $this->limitarAlTecnico($q))->findOrFail($id);
     }
 
     protected function recurso(Model $registro): JsonResource

@@ -13,6 +13,8 @@ const sesion = useSesionStore()
 const router = useRouter()
 const route = useRoute()
 const menuAbierto = ref(false)
+const campo = computed(() => !!sesion.usuario?.es_tecnico_campo)
+const inicio = computed(() => ({ name: campo.value ? 'tecnico-ruta' : 'dashboard' }))
 
 // Cada persona ve solo los módulos y pantallas que su rol puede consultar.
 const menuVisible = computed(() =>
@@ -20,7 +22,8 @@ const menuVisible = computed(() =>
     .map((g) => ({
       ...g,
       items: g.items.filter((m) => sesion.puede(`${m.clave}.ver`)),
-      enlaces: (g.enlaces ?? []).filter((e) => (e.soloTecnico ? sesion.usuario?.es_tecnico : sesion.puede(e.permiso))),
+      // El técnico de campo no ve las pantallas de despacho ni el cronograma de todos (la API también se lo niega).
+      enlaces: (g.enlaces ?? []).filter((e) => (e.soloTecnico ? sesion.usuario?.es_tecnico : sesion.puede(e.permiso)) && !(e.noCampo && campo.value)),
     }))
     .filter((g) => g.items.length || g.enlaces.length),
 )
@@ -84,7 +87,7 @@ async function salir() {
   <div class="tema-oscuro min-h-screen lg:flex">
     <!-- Barra superior en celular: los técnicos usan el sistema en campo -->
     <header class="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-noche/80 px-4 py-3 backdrop-blur-md lg:hidden">
-      <RouterLink :to="{ name: 'dashboard' }" class="flex items-center gap-2">
+      <RouterLink :to="inicio" class="flex items-center gap-2">
         <span class="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-oro-300 to-oro-600 font-titulo text-[11px] font-extrabold text-noche">CGI</span>
         <span class="font-titulo text-sm font-bold text-white">{{ empresa.nombre }}</span>
       </RouterLink>
@@ -115,8 +118,8 @@ async function salir() {
         </div>
       </div>
       <nav class="space-y-1 px-3 py-4 text-sm" aria-label="Menú del sistema">
-        <RouterLink :to="{ name: 'dashboard' }" class="relative flex items-center gap-3 rounded-lg px-3 py-2 text-white/65 transition hover:bg-white/5 hover:text-white" exact-active-class="!bg-gradient-to-r !from-oro-400/20 !to-transparent !text-oro-100 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-oro-300" @click="menuAbierto = false"><Icono nombre="inicio" class="size-[18px] opacity-80" />Inicio</RouterLink>
-        <RouterLink :to="{ name: 'reportes' }" class="relative flex items-center gap-3 rounded-lg px-3 py-2 text-white/65 transition hover:bg-white/5 hover:text-white" active-class="!bg-gradient-to-r !from-oro-400/20 !to-transparent !text-oro-100 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-oro-300" @click="menuAbierto = false"><Icono nombre="reportes" class="size-[18px] opacity-80" />Reportes</RouterLink>
+        <RouterLink v-if="!campo" :to="{ name: 'dashboard' }" class="relative flex items-center gap-3 rounded-lg px-3 py-2 text-white/65 transition hover:bg-white/5 hover:text-white" exact-active-class="!bg-gradient-to-r !from-oro-400/20 !to-transparent !text-oro-100 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-oro-300" @click="menuAbierto = false"><Icono nombre="inicio" class="size-[18px] opacity-80" />Inicio</RouterLink>
+        <RouterLink v-if="!campo" :to="{ name: 'reportes' }" class="relative flex items-center gap-3 rounded-lg px-3 py-2 text-white/65 transition hover:bg-white/5 hover:text-white" active-class="!bg-gradient-to-r !from-oro-400/20 !to-transparent !text-oro-100 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-oro-300" @click="menuAbierto = false"><Icono nombre="reportes" class="size-[18px] opacity-80" />Reportes</RouterLink>
 
         <p v-if="busqueda && !menuFiltrado.length" class="px-3 py-4 text-xs text-white/40">Ninguna pantalla se llama así.</p>
         <div v-for="grupo in menuFiltrado" :key="grupo.grupo" class="pt-2">

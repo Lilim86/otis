@@ -26,6 +26,8 @@ class UsuariosDemoSeeder extends Seeder
         'almacenes.demo' => ['Almacenes Demo', 'Almacenes', 'Almacenes123!'],
         'planificacion.demo' => ['Planificación Demo', 'Planificación', 'Planificacion123!'],
         'consulta.demo' => ['Consulta Demo', 'Consulta', 'Consulta123!'],
+        // Fase 7: el supervisor técnico (asigna, programa y consulta almacenes; no ve Financiero ni RRHH).
+        'supervisor.demo' => ['Supervisor Técnico Demo', 'Técnico supervisor', 'Supervisor123!'],
     ];
 
     public function run(): void

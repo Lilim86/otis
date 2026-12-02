@@ -29,12 +29,13 @@ async function cargar() {
   error.value = ''
   try {
     resumen.value = await obtenerResumen()
+    // Cada alerta exige ver su módulo: la que el rol no puede ver queda sin dato y no rompe el panel.
     const [contratos, repuestos, reparaciones] = await Promise.all([
-      alertas({ tipo: 'contratos', dias: 30 }),
-      alertas({ tipo: 'repuestos' }),
-      alertas({ tipo: 'reparaciones', dias: 30 }),
+      alertas({ tipo: 'contratos', dias: 30 }).catch(() => null),
+      alertas({ tipo: 'repuestos' }).catch(() => null),
+      alertas({ tipo: 'reparaciones', dias: 30 }).catch(() => null),
     ])
-    avisos.value = { contratos: contratos.length, repuestos: repuestos.length, reparaciones: reparaciones.length }
+    avisos.value = { contratos: contratos?.length ?? null, repuestos: repuestos?.length ?? null, reparaciones: reparaciones?.length ?? null }
   } catch {
     error.value = 'No se pudo cargar el resumen. Revisa que el backend esté corriendo.'
   } finally {
@@ -58,6 +59,7 @@ const cartera = computed(() => {
     { etiqueta: 'Vencido', n: c.vencido },
   ]
 })
+const atrasos = computed(() => (resumen.value?.atrasos_criticos ? resumen.value.atrasos_criticos.emergencias.length + resumen.value.atrasos_criticos.visitas.length : 0))
 const visitasHechas = computed(() => (g.value.visitas_mensual ?? []).map((m) => m.realizadas))
 
 // Clientes: se ordenan con un clic en el encabezado.
@@ -114,10 +116,22 @@ const ALERTAS = [
       <TarjetaKpi v-else titulo="Dólar (Bs)" :valor="resumen.dolar_bob ?? 0" icono="dolar" tono="azul" :formato="(n) => n.toFixed(2)" :detalle="resumen.dolar_bob == null ? 'Servicio externo sin respuesta' : 'tipo de cambio de hoy'" />
     </div>
 
+    <!-- Atrasos críticos (obs. 48): P1/P2 vencidas y visitas adelantadas por riesgo que no se hicieron -->
+    <section v-if="atrasos" class="rounded-2xl border border-rose-400/40 bg-rose-50 p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="flex items-center gap-2 font-semibold text-rose-700"><Icono nombre="alerta" class="size-5" /> Atrasos críticos ({{ atrasos }})</h2>
+        <RouterLink :to="{ name: 'emergencias-bandeja' }" class="text-sm text-rose-700 underline">Ir a la bandeja →</RouterLink>
+      </div>
+      <ul class="mt-2 space-y-1 text-sm text-slate-700">
+        <li v-for="e in resumen.atrasos_criticos.emergencias" :key="`e${e.id}`">Emergencia <b>{{ e.prioridad }}</b> en {{ e.edificio }} · {{ e.tecnico ?? 'sin técnico' }} · van {{ e.horas }} h de {{ e.objetivo_horas }} h</li>
+        <li v-for="v in resumen.atrasos_criticos.visitas" :key="`v${v.id}`">Visita adelantada por riesgo en {{ v.edificio }} · {{ v.tecnico ?? 'sin técnico' }} · era para el {{ fechaCorta(v.fecha_programada) }} ({{ v.dias }} día(s) de atraso)</li>
+      </ul>
+    </section>
+
     <!-- Alertas -->
     <div class="grid gap-4 sm:grid-cols-3">
       <RouterLink
-        v-for="al in ALERTAS" :key="al.clave" :to="al.a"
+        v-for="al in ALERTAS.filter((x) => avisos[x.clave] !== null || cargando)" :key="al.clave" :to="al.a"
         class="group flex items-center gap-4 rounded-2xl border p-4 transition hover:-translate-y-0.5"
         :class="avisos[al.clave] ? 'border-amber-400/30 bg-amber-50 hover:border-amber-300/60' : 'border-white/[0.07] bg-white hover:border-emerald-300/40'"
       >

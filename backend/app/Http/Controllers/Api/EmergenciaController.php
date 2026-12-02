@@ -20,6 +20,8 @@ class EmergenciaController extends CrudController
 {
     protected string $modelo = Emergencia::class;
 
+    protected ?string $soloDelTecnico = 'tecnico_id';
+
     protected ?array $agruparPor = ['situacion', 'sofia.situaciones_emergencia'];
 
     protected array $con = ['equipo.edificio.zona', 'tecnico.zonaBase', 'insumoSugerido', 'visita'];
@@ -120,8 +122,9 @@ class EmergenciaController extends CrudController
     // ------------------------------------------------------------------ despacho
 
     /** Emergencias abiertas por prioridad: criticidad (más grave primero) y antigüedad (más antigua primero). */
-    public function bandeja(): JsonResponse
+    public function bandeja(Request $request): JsonResponse
     {
+        $this->soloDespacho($request);
         $ahora = now();
 
         return response()->json(['data' => $this->despacho->bandeja()->map(fn (Emergencia $e) => [
@@ -148,8 +151,9 @@ class EmergenciaController extends CrudController
     }
 
     /** Hasta 3 técnicos propuestos, con el motivo de cada uno. */
-    public function candidatos(string $id): JsonResponse
+    public function candidatos(Request $request, string $id): JsonResponse
     {
+        $this->soloDespacho($request);
         return response()->json(['data' => $this->despacho->sugerirTecnico($this->buscarRegistro($id))]);
     }
 
@@ -158,5 +162,11 @@ class EmergenciaController extends CrudController
         $f = $request->validate(['tecnico_id' => ['required', 'integer']], ['tecnico_id.required' => 'Elige el técnico.']);
 
         return new RegistroResource($this->despacho->asignar($this->buscarRegistro($id), (int) $f['tecnico_id']));
+    }
+
+    /** La bandeja y los candidatos son del despacho (Secretaría, supervisor, Administrador), no del técnico de campo. */
+    private function soloDespacho(Request $request): void
+    {
+        abort_if($request->user()?->esTecnicoDeCampo(), 403, 'El despacho de emergencias es de Secretaría y la supervisión: las tuyas están en «Mi ruta».');
     }
 }

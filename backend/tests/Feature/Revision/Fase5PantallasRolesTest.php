@@ -92,7 +92,7 @@ class Fase5PantallasRolesTest extends TestCase
         $this->postJson('/api/cobranzas', [])->assertUnprocessable(); // tiene permiso: falla solo la validación
 
         // contratos-tecnicos es de RRHH, ya no del rol Técnico.
-        $this->conRol('Técnico');
+        $this->conRol('Técnico supervisor');
         $this->postJson('/api/contratos-tecnicos', [])->assertForbidden();
         $this->conRol('Recursos Humanos');
         $this->postJson('/api/contratos-tecnicos', [])->assertUnprocessable();

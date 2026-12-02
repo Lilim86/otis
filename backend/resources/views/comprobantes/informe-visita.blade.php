@@ -15,9 +15,10 @@
 </table>
 
 @if($d['equipos'])
-    <p class="marca" style="margin:10px 0 3px"><strong>Equipos del edificio</strong></p>
-    <table class="detalle"><thead><tr><th>Código</th><th>Equipo</th><th>Marca / modelo</th></tr></thead><tbody>
-        @foreach($d['equipos'] as $e)<tr><td>{{ $e['codigo'] }}</td><td>{{ $e['descripcion'] }}</td><td>{{ $e['detalle'] }}</td></tr>@endforeach
+    <p class="marca" style="margin:10px 0 3px"><strong>Equipos de la visita</strong></p>
+    <table class="detalle"><thead><tr><th>Código</th><th>Equipo</th><th>Marca / modelo</th><th>Checklist</th></tr></thead><tbody>
+        @foreach($d['equipos'] as $e)<tr><td>{{ $e['codigo'] }}</td><td>{{ $e['descripcion'] }}</td><td>{{ $e['detalle'] }}</td>
+            <td>@forelse($e['checklist'] as $punto => $estado){{ $punto }}: <strong>{{ $estado }}</strong>@if(! $loop->last) · @endif @empty — @endforelse</td></tr>@endforeach
     </tbody></table>
 @endif
 

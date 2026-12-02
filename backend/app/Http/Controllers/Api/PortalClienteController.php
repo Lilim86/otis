@@ -435,13 +435,7 @@ class PortalClienteController extends Controller
      */
     public function firmar(Request $request, int $id): JsonResponse
     {
-        $d = $request->validate([
-            'ancho' => ['required', 'integer', 'between:100,1200'],
-            'alto' => ['required', 'integer', 'between:50,600'],
-            'trazos' => ['required', 'array', 'min:1', 'max:80'],
-            'trazos.*' => ['required', 'array', 'min:2', 'max:600'],
-            'trazos.*.*' => ['required', 'array', 'size:2'],
-            'trazos.*.*.*' => ['required', 'numeric', 'between:-5,1300'],
+        $d = $request->validate(\App\Services\FirmaService::reglas() + [
             'firmado_por' => ['required', 'string', 'min:3', 'max:120'],
         ], ['trazos.required' => 'Dibuja tu firma antes de enviarla.', 'trazos.min' => 'Dibuja tu firma antes de enviarla.']);
 
@@ -449,14 +443,7 @@ class PortalClienteController extends Controller
         abort_unless($visita->situacion === 'REALIZADA', 422, 'Solo se firman las visitas ya realizadas.');
         abort_if($visita->firma_cliente !== null, 422, 'Esta visita ya fue firmada.');
 
-        $trazos = collect($d['trazos'])->map(fn ($puntos) => 'M'.collect($puntos)->map(fn ($p) => round((float) $p[0], 1).' '.round((float) $p[1], 1))->implode(' L'));
-        $svg = sprintf(
-            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d">%s</svg>',
-            $d['ancho'], $d['alto'], $d['ancho'], $d['alto'],
-            $trazos->map(fn ($t) => '<path d="'.$t.'" fill="none" stroke="#0D1638" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>')->implode(''),
-        );
-
-        $visita->forceFill(['firma_cliente' => 'data:image/svg+xml;base64,'.base64_encode($svg), 'firmado_por' => $d['firmado_por'], 'firmado_en' => now()])->save();
+        $visita->forceFill(['firma_cliente' => \App\Services\FirmaService::svg($d), 'firmado_por' => $d['firmado_por'], 'firmado_en' => now()])->save();
 
         return response()->json(['data' => $this->visita($visita->load(['contrato.edificio', 'tecnico']))]);
     }

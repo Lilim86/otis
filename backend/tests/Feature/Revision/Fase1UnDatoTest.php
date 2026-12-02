@@ -134,7 +134,7 @@ class Fase1UnDatoTest extends TestCase
 
         $u = User::where('personal_id', $carlos->id)->sole();
         $this->assertSame(['Carlos Prueba', 'carlos.prueba'], [$u->name, $u->username]);
-        $this->assertTrue($u->hasRole('Técnico'));
+        $this->assertTrue($u->hasRole('Técnico de campo'));
         $this->assertSame('Técnico Demo', $ya->fresh()->name);
         $this->assertSame(2, User::whereNotNull('personal_id')->count());
     }

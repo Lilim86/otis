@@ -51,6 +51,8 @@ class InformeController extends Controller
             'formato' => ['nullable', 'in:json,csv'],
         ]);
 
+        $modulo = ['contratos' => 'contratos', 'repuestos' => 'insumos', 'reparaciones' => 'emergencias'][$datos['tipo']];
+        abort_unless(\Illuminate\Support\Facades\Gate::allows('modulo', [$modulo]), 403, 'No tienes acceso a estas alertas.');
         $filas = $this->reportes->alertas($datos['tipo'], (int) ($datos['dias'] ?? 30));
 
         return $this->responder($filas, "alertas_{$datos['tipo']}", $datos['formato'] ?? 'json');

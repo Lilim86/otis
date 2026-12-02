@@ -1,4 +1,4 @@
-import { equiposSofia, visitasMantenimiento, informeVisitaPdf, emergencias } from '@/services'
+import { equiposSofia, visitasMantenimiento, informeVisitaPdf, fotoVisita, emergencias } from '@/services'
 import GenerarCronograma from '@/components/GenerarCronograma.vue'
 import { fecha, bs } from './comun'
 
@@ -158,7 +158,11 @@ export const tecnico = [
     servicio: visitasMantenimiento,
     aprobacion: false,
     cabecera: GenerarCronograma,
-    accionesFila: [{ etiqueta: 'Informe PDF', permiso: 'visitas-mantenimiento.ver', visible: (f) => f.situacion === 'REALIZADA', ejecutar: (f) => informeVisitaPdf(f.id) }],
+    accionesFila: [
+      { etiqueta: 'Informe PDF', permiso: 'visitas-mantenimiento.ver', visible: (f) => f.situacion === 'REALIZADA', ejecutar: (f) => informeVisitaPdf(f.id) },
+      // Foto que dejó el técnico al cerrar (obs. 47).
+      { etiqueta: 'Foto', permiso: 'visitas-mantenimiento.ver', visible: (f) => !!f.foto_path, ejecutar: (f) => fotoVisita(f.id) },
+    ],
     busqueda: 'Buscar en descripción o informe',
     columnas: [
       { clave: 'contrato', etiqueta: 'Cliente', valor: (f) => f.contrato?.empresa?.denominacion ?? `#${f.contrato_id}` },
@@ -193,7 +197,7 @@ export const tecnico = [
           // Reprogramar exige la fecha nueva: la visita pasa a esa fecha y la anterior queda guardada.
           { clave: 'fecha_reprogramada', etiqueta: 'Nueva fecha (obligatoria al reprogramar)', tipo: 'fecha', valorInicial: () => '' },
           { clave: 'situacion', etiqueta: 'Situación', tipo: 'select', catalogo: 'situaciones_visita', defecto: 'PROGRAMADA' },
-          { clave: 'tecnico_id', etiqueta: 'Técnico', tipo: 'select', remoto: { servicio: 'personal', params: { tecnicos: 1 }, texto: (p) => `${p.nombres} ${p.apellidos}` } },
+          { clave: 'tecnico_id', etiqueta: 'Técnico', tipo: 'select', remoto: { servicio: 'tecnicosAsignables', texto: (p) => `${p.nombres} ${p.apellidos}` } },
           { clave: 'fecha_realizada', etiqueta: 'Fecha en que se realizó', tipo: 'fecha' },
           { clave: 'descripcion', etiqueta: 'Trabajo a realizar / falla reportada', tipo: 'textarea' },
           { clave: 'informe', etiqueta: 'Informe técnico (lo ve el cliente)', tipo: 'textarea' },

@@ -49,10 +49,10 @@ class TecnicoController extends Controller
                 'edificio' => $edificio?->denominacion, 'direccion' => collect([$u['via'], $u['zona'], $u['municipio'], $u['departamento']])->filter()->implode(', '),
                 'referencia' => $edificio?->referencia_cercana, 'latitud' => $edificio?->latitud, 'longitud' => $edificio?->longitud,
                 'contacto' => $contacto ? ['nombre' => $contacto->nombre_completo, 'telefono' => $contacto->telefono_celular] : null,
-                'equipo_id' => $v->equipo_id,
-                // Equipos del contrato de la visita (o solo el de la visita, si ya lo tiene).
-                'equipos' => ($v->equipo ? collect([$v->equipo]) : app(\App\Services\ContratoService::class)->equiposDe($v->contrato))
-                    ->map(fn ($e) => ['id' => $e->id, 'codigo' => $e->codigo, 'descripcion' => $e->descripcion, 'detalle' => trim("{$e->marca} {$e->modelo}")])->values(),
+                'equipo_id' => $v->equipo_id, 'adelantada_por_riesgo' => $v->adelantada_por_riesgo,
+                // Solo los equipos del contrato de la visita (o el de la visita, si ya lo tiene): obs. 46.
+                'equipos' => $this->equiposDe($v)->map(fn ($e) => ['id' => $e->id, 'codigo' => $e->codigo, 'descripcion' => $e->descripcion, 'detalle' => trim("{$e->marca} {$e->modelo}")])->values(),
+                'checklist' => $v->checklist, 'tiene_foto' => (bool) $v->foto_path, 'firmada' => $v->firma_cliente !== null, 'firmado_por' => $v->firmado_por,
             ];
         })->values()]);
     }
@@ -103,7 +103,13 @@ class TecnicoController extends Controller
             'materiales.*.insumo_id' => ['required', Rule::exists('insumos', 'id')->whereNull('deleted_at')],
             'materiales.*.almacen_id' => ['required', Rule::exists('almacenes', 'id')->whereNull('deleted_at')],
             'materiales.*.cantidad' => ['required', 'numeric', 'gt:0', 'max:999999'],
-        ]);
+            // Checklist por equipo (obs. 47): { equipo_id: { CABINA: OK|OBSERVADO|CORREGIDO, … } }.
+            'checklist' => ['nullable', 'array', 'max:20'],
+            'checklist.*' => ['array'],
+            'checklist.*.*' => [Rule::in(array_keys(config('sofia.checklist_visita.estados')))],
+            // Firma en sitio de quien recibe el trabajo (opcional): mismas reglas que la del portal.
+            'firmado_por' => ['nullable', 'required_with:firma.trazos', 'string', 'min:3', 'max:120'],
+        ] + \App\Services\FirmaService::reglas('firma.', false));
 
         $visita = VisitaMantenimiento::where('tecnico_id', $request->user()->personal_id)->findOrFail($id);
         abort_unless(in_array($visita->situacion, self::ABIERTAS, true), 422, 'Esta visita ya no está abierta.');
@@ -116,7 +122,9 @@ class TecnicoController extends Controller
             throw \Illuminate\Validation\ValidationException::withMessages(['equipo_id' => 'Ese equipo no está cubierto por el contrato de la visita.']);
         }
 
-        DB::transaction(function () use ($visita, $datos, $inventario, $equipoId) {
+        $checklist = $this->validarChecklist($visita, $datos['checklist'] ?? []);
+
+        DB::transaction(function () use ($visita, $datos, $inventario, $equipoId, $checklist) {
             foreach ($datos['materiales'] ?? [] as $m) {
                 $inventario->registrar([
                     'almacen_id' => $m['almacen_id'], 'insumo_id' => $m['insumo_id'], 'tipo' => 'SALIDA', 'cantidad' => $m['cantidad'],
@@ -124,10 +132,127 @@ class TecnicoController extends Controller
                     'referencia' => "Visita #{$visita->id}", 'costo_unitario_bs' => Insumo::find($m['insumo_id'])?->precio_compra_bs ?? 0,
                 ]);
             }
+            if (! empty($datos['firma']['trazos']) && $visita->firma_cliente === null) {
+                $visita->forceFill(['firma_cliente' => \App\Services\FirmaService::svg($datos['firma']), 'firmado_por' => $datos['firmado_por'], 'firmado_en' => now()]);
+            }
+            $visita->forceFill(['checklist' => $checklist ?: null]);
             $visita->update(['situacion' => 'REALIZADA', 'fecha_realizada' => today()->toDateString(), 'informe' => $datos['informe'], 'equipo_id' => $visita->equipo_id ?: ($datos['equipo_id'] ?? null)]);
         });
         $avisos->visitaRealizada($visita);
 
         return response()->json(['data' => ['id' => $visita->id, 'situacion' => 'REALIZADA']]);
+    }
+
+    /** Equipos de la visita: el suyo, o los activos que cubre su contrato (nunca otros del edificio). */
+    private function equiposDe(VisitaMantenimiento $v): \Illuminate\Support\Collection
+    {
+        return $v->equipo ? collect([$v->equipo]) : app(\App\Services\ContratoService::class)->equiposDe($v->contrato);
+    }
+
+    /**
+     * La preventiva exige el checklist completo de cada equipo de la visita; en la correctiva es opcional.
+     * Solo se aceptan equipos de la visita y los puntos y estados configurados.
+     */
+    private function validarChecklist(VisitaMantenimiento $visita, array $checklist): array
+    {
+        $equipos = $this->equiposDe($visita)->pluck('id')->map(fn ($id) => (int) $id);
+        $puntos = array_keys(config('sofia.checklist_visita.puntos'));
+        $limpio = [];
+        foreach ($checklist as $equipoId => $marcas) {
+            if (! $equipos->contains((int) $equipoId)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['checklist' => 'El checklist incluye un equipo que no es de esta visita.']);
+            }
+            $limpio[(int) $equipoId] = collect($marcas)->only($puntos)->all();
+        }
+        if ($visita->tipo === 'PREVENTIVO') {
+            foreach ($equipos as $id) {
+                if (count($limpio[$id] ?? []) < count($puntos)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['checklist' => 'Completa el checklist de todos los equipos (cada punto: OK, observado o corregido).']);
+                }
+            }
+        }
+
+        return $limpio;
+    }
+
+    /** Foto opcional del trabajo (obs. 47): se sube aparte, mientras la visita está abierta o el mismo día que se cerró. */
+    public function foto(Request $request, string $id): JsonResponse
+    {
+        $request->validate(['foto' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:6144']], ['foto.required' => 'Elige la foto.']);
+        $visita = VisitaMantenimiento::where('tecnico_id', $request->user()->personal_id)->findOrFail($id);
+        abort_unless(in_array($visita->situacion, self::ABIERTAS, true) || $visita->fecha_realizada?->isToday(), 422, 'Ya no se puede adjuntar una foto a esta visita.');
+
+        if ($visita->foto_path) {
+            \Illuminate\Support\Facades\Storage::delete($visita->foto_path);
+        }
+        $visita->forceFill(['foto_path' => $request->file('foto')->store("visitas/{$visita->id}")])->saveQuietly();
+
+        return response()->json(['data' => ['id' => $visita->id, 'tiene_foto' => true]]);
+    }
+
+    // ------------------------------------------------------------------ emergencias (obs. 44)
+
+    /** Sus emergencias abiertas, P1 primero: van arriba en Mi ruta. */
+    public function emergencias(Request $request): JsonResponse
+    {
+        $ubicacion = new UbicacionResolver;
+        $lista = \App\Models\Emergencia::with(['equipo.edificio.contactoTecnico', 'visita'])
+            ->where('tecnico_id', $request->user()->personal_id)->whereIn('situacion', \App\Models\Emergencia::ABIERTAS)
+            ->orderByRaw('prioridad IS NULL, prioridad')->orderBy('created_at')->get();
+
+        return response()->json(['data' => $lista->map(function (\App\Models\Emergencia $e) use ($ubicacion) {
+            $edificio = $e->equipo?->edificio;
+            $u = $edificio ? $ubicacion->de($edificio) : [];
+            $vence = $e->objetivo_horas ? $e->created_at?->copy()->addHours($e->objetivo_horas) : null;
+
+            return [
+                'id' => $e->id, 'prioridad' => $e->prioridad, 'situacion' => $e->situacion, 'personas_atrapadas' => $e->personas_atrapadas,
+                'descripcion' => $e->descripcion_fallo, 'reportada_en' => $e->created_at?->toIso8601String(),
+                'fecha_llegada' => $e->fecha_llegada?->toIso8601String(), 'vence_en' => $vence?->toIso8601String(), 'atrasada' => $vence?->isPast() ?? false,
+                'equipo' => $e->equipo ? ['id' => $e->equipo->id, 'codigo' => $e->equipo->codigo, 'descripcion' => $e->equipo->descripcion] : null,
+                'edificio' => $edificio?->denominacion, 'direccion' => collect([$u['via'] ?? null, $u['zona'] ?? null, $u['municipio'] ?? null])->filter()->implode(', '),
+                'latitud' => $edificio?->latitud, 'longitud' => $edificio?->longitud,
+                'contacto' => $edificio?->contactoTecnico ? ['nombre' => $edificio->contactoTecnico->nombre_completo, 'telefono' => $edificio->contactoTecnico->telefono_celular] : null,
+                'visita_id' => $e->visita_id, 'visita_situacion' => $e->visita?->situacion,
+            ];
+        })->values()]);
+    }
+
+    /** «Llegué»: queda la hora de llegada, la emergencia pasa a «En proceso» y su visita a «en curso». */
+    public function llegue(Request $request, string $id): JsonResponse
+    {
+        $e = $this->emergenciaPropia($request, $id);
+        DB::transaction(function () use ($e) {
+            $e->forceFill(['fecha_llegada' => $e->fecha_llegada ?? now(), 'situacion' => 'En Proceso'])->save();
+            // La emergencia manda: aunque tenga otra visita en curso, esta queda en curso también.
+            if ($e->visita && in_array($e->visita->situacion, ['PROGRAMADA', 'REPROGRAMADA', 'SOLICITADA'], true)) {
+                $e->visita->update(['situacion' => 'EN_CURSO', 'iniciada_en' => now()]);
+            }
+        });
+
+        return response()->json(['data' => ['id' => $e->id, 'situacion' => 'En Proceso', 'fecha_llegada' => $e->fresh()->fecha_llegada->toIso8601String()]]);
+    }
+
+    /**
+     * «Cerrar con informe» de una emergencia SIN visita (equipo sin contrato vigente). Las que tienen visita se cierran
+     * con el informe de su visita (completar), que además la marca «Solucionado».
+     */
+    public function cerrarEmergencia(Request $request, string $id): JsonResponse
+    {
+        $datos = $request->validate(['informe' => ['required', 'string', 'min:10', 'max:4000']]);
+        $e = $this->emergenciaPropia($request, $id);
+        abort_if($e->visita_id && $e->visita?->situacion !== 'REALIZADA', 422, 'Esta emergencia tiene su visita: ciérrala con el informe de la visita.');
+
+        $e->forceFill(['situacion' => 'Solucionado', 'fecha_solucion' => now(), 'informe_cierre' => $datos['informe'], 'fecha_llegada' => $e->fecha_llegada ?? now()])->save();
+
+        return response()->json(['data' => ['id' => $e->id, 'situacion' => 'Solucionado']]);
+    }
+
+    private function emergenciaPropia(Request $request, string $id): \App\Models\Emergencia
+    {
+        $e = \App\Models\Emergencia::with('visita')->where('tecnico_id', $request->user()->personal_id)->findOrFail($id);
+        abort_unless(in_array($e->situacion, \App\Models\Emergencia::ABIERTAS, true), 422, 'Esta emergencia ya está cerrada.');
+
+        return $e;
     }
 }

@@ -44,7 +44,7 @@ class TecnicosDemoSeeder extends Seeder
                 'name' => $nombre, 'username' => $usuario, 'email' => $t->correo && ! DB::table('users')->where('email', $t->correo)->exists() ? $t->correo : "{$usuario}@example.com",
                 'password' => Hash::make(self::CLAVE_DEMO), 'personal_id' => $t->id, 'estado' => true,
             ])->save();
-            $u->syncRoles(['Técnico']);
+            $u->syncRoles([PermisosSeeder::TECNICO_CAMPO]);
             $creados++;
         }
 

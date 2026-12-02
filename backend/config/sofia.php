@@ -166,6 +166,11 @@ return [
         'OTRO' => 'Otro',
     ],
     'situaciones_emergencia' => ['Reportado' => 'Reportado', 'En Proceso' => 'En proceso', 'Solucionado' => 'Solucionado'],
+    // Checklist de la visita (obs. 47): se marca por cada equipo atendido.
+    'checklist_visita' => [
+        'puntos' => ['CABINA' => 'Cabina', 'PUERTAS' => 'Puertas', 'BOTONERA' => 'Botonera', 'FRENOS' => 'Frenos', 'CABLES_POLEAS' => 'Cables y poleas', 'FOSO' => 'Foso', 'CUARTO_MAQUINAS' => 'Cuarto de máquinas'],
+        'estados' => ['OK' => 'OK', 'OBSERVADO' => 'Observado', 'CORREGIDO' => 'Corregido'],
+    ],
     'situaciones_visita' => ['PROGRAMADA' => 'Programada', 'SOLICITADA' => 'Solicitada por el cliente', 'EN_CURSO' => 'En curso (técnico en sitio)', 'REALIZADA' => 'Realizada', 'REPROGRAMADA' => 'Reprogramada', 'CANCELADA' => 'Cancelada'],
 
     // Quien emite las facturas y recibos (los datos fiscales reales se cargan en el .env).
