@@ -26,6 +26,9 @@
                 
                 <div class="pt-6 pb-2 text-xs font-semibold text-oro-400/80 uppercase tracking-[0.25em]">Módulos</div>
 
+                {{-- Revisión integral – Fase 5 (obs. 58): estas pantallas Livewire están duplicadas en el sistema nuevo (SPA).
+                     Se retiran del menú; su código y sus rutas quedan por ahora. --}}
+@if (false)
                 @can('administrar-seguridad')
                 <!-- Módulo de Seguridad -->
                 <div x-data="{ open: false }" class="mb-2">
@@ -225,10 +228,12 @@
                     
                     </div>
                 </div>
+@endcan
+@endif
+                <a href="{{ config('sofia.url_sistema') }}" class="block px-4 py-2 rounded-lg bg-oro-500/15 border border-oro-500/30 hover:bg-oro-500/25 text-oro-100 font-medium transition">➜ Ir al sistema</a>
+                <a href="{{ route('reportes.index') }}" class="block px-4 py-2 rounded-lg hover:bg-white/10 transition text-sm">🖨️ Reportes</a>
             </nav>
 
-           
-@endcan
             <!-- Botones Inferiores (Se mantienen fijos al final) -->
             <div class="p-4 border-t border-white/20 text-sm shrink-0">
                 <a href="{{ route('profile.show') }}" class="block w-full text-left px-4 py-2 text-marca-100 hover:text-oro-300 hover:bg-white/10 rounded transition mb-2">

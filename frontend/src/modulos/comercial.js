@@ -79,7 +79,7 @@ export const comercial = [
     columnas: [
       { clave: 'codigo_edificio', etiqueta: 'Código' },
       { clave: 'denominacion', etiqueta: 'Edificio' },
-      { clave: 'tipo_edificacion', etiqueta: 'Tipo' },
+      { clave: 'tipo_edificacion', etiqueta: 'Tipo', catalogo: 'tipos_edificacion' },
       { clave: 'empresa', etiqueta: 'Empresa', valor: (f) => f.empresa?.denominacion ?? '—' },
       { clave: 'cobrador', etiqueta: 'Cobrador', valor: (f) => (f.cobrador ? nombrePersona(f.cobrador) : '—') },
       { clave: 'contactos', etiqueta: 'Contactos', valor: (f) => [f.contacto_tecnico && `Téc.: ${nombrePersona(f.contacto_tecnico)}`, f.contacto_cobranzas && `Cobr.: ${nombrePersona(f.contacto_cobranzas)}`].filter(Boolean).join(' · ') || 'Faltan' },
@@ -107,7 +107,7 @@ export const comercial = [
   },
   {
     clave: 'contratos',
-    titulo: 'Contratos de ventas',
+    titulo: 'Contratos de mantenimiento',
     servicio: contratos,
     aprobacion: true,
     busqueda: 'Buscar por código',

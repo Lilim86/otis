@@ -15,7 +15,7 @@ class EquipoController extends CrudController
 
     protected bool $conAprobacion = true;
 
-    protected array $con = ['edificio', 'grupo', 'subgrupo1', 'subgrupo2', 'insumosBasicos'];
+    protected array $con = ['edificio.empresa', 'grupo', 'subgrupo1', 'subgrupo2', 'insumosBasicos'];
 
     protected array $buscar = ['codigo', 'descripcion', 'marca', 'modelo'];
 

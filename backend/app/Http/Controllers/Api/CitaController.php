@@ -53,7 +53,8 @@ class CitaController extends CrudController
     /** Estos avisos son para el gerente: el Super Administrador y el rol Administrador. */
     private function exigirGerente(Request $request): void
     {
-        abort_unless($request->user()->id === 1 || $request->user()->hasRole('Administrador'), 403, 'Este aviso es solo para el gerente.');
+        // Los avisos de citas son del gerente: los ve el Administrador o el rol Gerencia.
+        abort_unless($request->user()->id === 1 || $request->user()->hasAnyRole(['Administrador', 'Gerencia']), 403, 'Este aviso es solo para el gerente.');
     }
 
     protected function valoresPorDefecto(): array

@@ -21,6 +21,9 @@ class UsuarioController extends CrudController
 
     protected string $resourceClase = UsuarioResource::class;
 
+    /** Para la columna «Vinculado a»: el personal, la persona cobradora o la empresa cliente de cada usuario. */
+    protected array $con = ['roles', 'personal.cargo', 'persona', 'empresa'];
+
     protected array $buscar = ['name', 'email', 'username'];
 
     protected function reglas(?Model $registro): array

@@ -15,4 +15,9 @@ class ProductoCatalogo extends Auditable
     {
         return ['especificaciones' => 'array', 'estado' => 'boolean'];
     }
+
+    public function pedidos()
+    {
+        return $this->hasMany(PedidoCatalogo::class, 'producto_id');
+    }
 }

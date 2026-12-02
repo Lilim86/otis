@@ -121,7 +121,7 @@ class PortalClienteController extends Controller
             ->get()->groupBy(fn ($v) => $contratos->firstWhere('id', $v->contrato_id)?->edificio_id)->map(fn ($g) => $g->max('fecha_realizada'));
 
         return response()->json(['data' => $edificios->map(fn (Edificio $e) => [
-            'id' => $e->id, 'codigo' => $e->codigo_edificio, 'denominacion' => $e->denominacion, 'tipo' => $e->tipo_edificacion,
+            'id' => $e->id, 'codigo' => $e->codigo_edificio, 'denominacion' => $e->denominacion, 'tipo' => config('sofia.tipos_edificacion')[$e->tipo_edificacion] ?? $e->tipo_edificacion,
             'ubicacion' => $ubicacion->de($e), 'ultimo_mantenimiento' => isset($ultimas[$e->id]) ? Carbon::parse($ultimas[$e->id])->toDateString() : null,
             'equipos' => $e->equipos->map(fn ($q) => ['id' => $q->id, 'codigo' => $q->codigo, 'descripcion' => $q->descripcion, 'marca' => $q->marca, 'modelo' => $q->modelo, 'paradas' => $q->paradas])->values(),
         ])->values()]);
@@ -270,7 +270,8 @@ class PortalClienteController extends Controller
     /** A dónde transferir. */
     public function datosCuenta(): JsonResponse
     {
-        return response()->json(['data' => config('sofia.pagos')]);
+        // Solo lo que el cliente necesita para transferir (el titular interno de la cuenta de pruebas no sale).
+        return response()->json(['data' => collect(config('sofia.pagos'))->only(['cuenta_destino', 'banco', 'titular', 'moneda', 'qr'])]);
     }
 
     public function pagos(Request $request): JsonResponse

@@ -159,12 +159,20 @@ function vaciarFormulario(fila = null) {
   for (const c of campos.value) {
     let valor = fila ? (c.valorInicial?.(fila) ?? fila[c.clave] ?? '') : (c.defecto ?? '')
     if (c.tipo === 'casilla') valor = Boolean(fila ? fila[c.clave] : c.defecto)
+    // Detalle (p. ej. los ítems de una compra): una lista de filas con sus propias columnas.
+    if (c.tipo === 'detalle') valor = Array.isArray(valor) ? valor.map((f) => ({ ...f })) : []
     if (c.multiple) valor = Array.isArray(valor) ? valor.map(String) : []
     if (c.arreglo && Array.isArray(valor)) valor = valor[0] ?? '' // un solo valor que la API recibe como lista
     // datetime-local necesita AAAA-MM-DDTHH:mm
     form[c.clave] = c.tipo === 'fechahora' && valor ? String(valor).replace(' ', 'T').slice(0, 16) : valor
   }
 }
+
+// Opciones remotas de las columnas de un detalle: se guardan como «detalle.columna».
+const columnasRemotas = () =>
+  campos.value.filter((c) => c.tipo === 'detalle').flatMap((c) => (c.columnas ?? []).filter((col) => col.remoto).map((col) => ({ ...col, clave: `${c.clave}.${col.clave}` })))
+const filaVacia = (campo) => Object.fromEntries((campo.columnas ?? []).map((col) => [col.clave, col.defecto ?? '']))
+const errorDetalle = (campo) => Object.entries(errores.value).find(([k]) => k === campo.clave || k.startsWith(`${campo.clave}.`))?.[1]
 
 async function cargarOpciones(campo) {
   const { servicio: nombre, depende, tambien = [], filtrar } = campo.remoto
@@ -204,7 +212,7 @@ async function abrir(fila = null) {
   editando.value = fila?.id ?? null
   vaciarFormulario(fila)
   modal.value = true
-  await Promise.all(campos.value.filter((c) => c.remoto).map(cargarOpciones))
+  await Promise.all([...campos.value.filter((c) => c.remoto), ...columnasRemotas()].map(cargarOpciones))
 }
 
 // `texto` puede ser un campo o una función; varias filas con el mismo valor se muestran una sola vez.
@@ -237,7 +245,12 @@ async function guardar() {
   errores.value = {}
   try {
     const datos = Object.fromEntries(
-      campos.value.filter((c) => visibleEn(c) && !c.soloFormulario).map((c) => [c.clave, c.multiple ? [...(form[c.clave] || [])] : c.arreglo ? (form[c.clave] === '' ? [] : [form[c.clave]]) : form[c.clave] === '' ? null : form[c.clave]]),
+      campos.value.filter((c) => visibleEn(c) && !c.soloFormulario).map((c) => [
+        c.clave,
+        c.tipo === 'detalle'
+          ? (form[c.clave] || []).filter((f) => f[c.columnas[0].clave] !== '' && f[c.columnas[0].clave] != null)
+          : c.multiple ? [...(form[c.clave] || [])] : c.arreglo ? (form[c.clave] === '' ? [] : [form[c.clave]]) : form[c.clave] === '' ? null : form[c.clave],
+      ]),
     )
     const registro = editando.value ? await servicio.actualizar(editando.value, datos) : await servicio.crear(datos)
     // El módulo puede mostrar una tarjeta con lo que calculó el servidor (p. ej. la sugerencia del despacho).
@@ -397,7 +410,29 @@ const tipoInput = (campo) => ({ email: 'email', fecha: 'date', fechahora: 'datet
         <section v-for="seccion in modulo.secciones" :key="seccion.titulo" class="mt-5">
           <h3 class="border-b border-slate-200 pb-1 text-sm font-semibold uppercase tracking-wide text-slate-500">{{ seccion.titulo }}</h3>
           <div class="mt-3 grid gap-4 sm:grid-cols-2">
-            <label v-for="campo in seccion.campos.filter(visibleEn)" :key="campo.clave" class="block text-sm" :class="campo.tipo === 'textarea' || campo.tipo === 'casilla' ? 'sm:col-span-2' : ''">
+            <template v-for="campo in seccion.campos.filter(visibleEn)" :key="campo.clave">
+            <!-- Detalle: tabla de filas editables (se agrega y se quita) -->
+            <div v-if="campo.tipo === 'detalle'" class="text-sm sm:col-span-2">
+              <span class="text-slate-600">{{ campo.etiqueta }}<span v-if="campo.requerido" class="text-red-600"> *</span></span>
+              <table class="mt-1 w-full text-left">
+                <thead class="text-xs text-slate-500"><tr><th v-for="col in campo.columnas" :key="col.clave" class="py-1 pr-2 font-medium">{{ col.etiqueta }}</th><th /></tr></thead>
+                <tbody>
+                  <tr v-for="(f, i) in form[campo.clave]" :key="i">
+                    <td v-for="col in campo.columnas" :key="col.clave" class="py-1 pr-2">
+                      <select v-if="col.remoto" v-model="f[col.clave]" class="w-full rounded border border-slate-300 px-2 py-1.5">
+                        <option value="">— Elegir —</option>
+                        <option v-for="o in opcionesDe({ ...col, clave: `${campo.clave}.${col.clave}` })" :key="o.valor" :value="o.valor">{{ o.texto }}</option>
+                      </select>
+                      <input v-else v-model="f[col.clave]" :type="tipoInput(col)" :step="col.tipo === 'numero' ? 'any' : undefined" class="w-full rounded border border-slate-300 px-2 py-1.5" />
+                    </td>
+                    <td class="py-1 text-right"><button type="button" class="text-red-600 hover:underline" @click="form[campo.clave].splice(i, 1)">Quitar</button></td>
+                  </tr>
+                </tbody>
+              </table>
+              <button type="button" class="mt-2 rounded border border-marca-300 px-3 py-1 text-marca-700 hover:bg-marca-50" @click="form[campo.clave].push(filaVacia(campo))">+ Agregar fila</button>
+              <span v-if="errorDetalle(campo)" class="ml-2 text-xs text-red-600">{{ errorDetalle(campo) }}</span>
+            </div>
+            <label v-else class="block text-sm" :class="campo.tipo === 'textarea' || campo.tipo === 'casilla' ? 'sm:col-span-2' : ''">
               <span v-if="campo.tipo === 'casilla'" class="flex items-center gap-2 rounded border border-slate-300 px-3 py-2.5" :class="form[campo.clave] && campo.alerta ? 'border-rose-400 bg-rose-50' : ''">
                 <input v-model="form[campo.clave]" type="checkbox" class="size-4 rounded border-slate-300" />
                 <span class="font-medium text-slate-700">{{ campo.etiqueta }}</span>
@@ -437,6 +472,7 @@ const tipoInput = (campo) => ({ email: 'email', fecha: 'date', fechahora: 'datet
 
               <span v-if="errores[campo.clave]" class="text-xs text-red-600">{{ errores[campo.clave] }}</span>
             </label>
+            </template>
           </div>
         </section>
 

@@ -25,6 +25,8 @@ const router = createRouter({
         { path: 'rrhh/planillas', name: 'rrhh-planillas', component: () => import('@/views/PlanillasView.vue') },
         { path: 'emergencias/bandeja', name: 'emergencias-bandeja', component: () => import('@/views/BandejaEmergenciasView.vue') },
         { path: 'rrhh/legajo', name: 'rrhh-legajo', component: () => import('@/views/LegajoView.vue') },
+        { path: 'seguridad/roles', name: 'seguridad-roles', component: () => import('@/views/RolesView.vue') },
+        { path: 'seguridad/accesos', name: 'seguridad-accesos', component: () => import('@/views/AccesosView.vue') },
       ],
     },
     // Portal del cliente: pantalla propia, solo para usuarios vinculados a una empresa cliente.

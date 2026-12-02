@@ -101,7 +101,7 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo, $soloLectura)
         'es_super_admin' => $request->user()->id === 1,
         'permisos_activos' => (bool) config('sofia.permisos_activos'),
         'es_cliente' => $request->user()->empresa_id !== null,
-        'es_tecnico' => $request->user()->personal_id !== null,
+        'es_tecnico' => $request->user()->esTecnico(),
         'es_cobrador' => $request->user()->esCobrador(),
         'empresa' => $request->user()->empresa?->only(['id', 'denominacion']),
     ]);
@@ -164,6 +164,9 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo, $soloLectura)
         Route::get('pedidos-catalogo/papelera', [PedidoCatalogoController::class, 'papelera']);
         Route::apiResource('pedidos-catalogo', PedidoCatalogoController::class)->only(['index', 'show', 'update'])->names('api.pedidos-catalogo');
     });
+
+    // Productos del catálogo: Comercial los administra (obs. 27); el cliente los ve en su portal.
+    $modulo('productos-catalogo', \App\Http\Controllers\Api\ProductoCatalogoController::class);
 
     Route::get('catalogos', [CatalogoController::class, 'index']);
     Route::get('dashboard/resumen', [DashboardController::class, 'resumen']);

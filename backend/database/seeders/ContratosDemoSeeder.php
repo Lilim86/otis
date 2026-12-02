@@ -59,6 +59,9 @@ class ContratosDemoSeeder extends Seeder
 
         // Fase 4: el historial de cobros demo de los contratos aprobados se aprueba y recibe su número de recibo.
         $this->call(CobranzasDemoSeeder::class);
+
+        // Fase 5: un usuario demo por rol y el cobrador registrado como Personal.
+        $this->call(UsuariosDemoSeeder::class);
     }
 
     private function contacto(Edificio $e, string $tipo, int $k, string $cargo): Persona

@@ -33,6 +33,36 @@ class CobradorService
         private CobranzaService $cobranzas,
     ) {}
 
+    // ------------------------------------------------------------------ personal
+
+    /**
+     * El cobrador es empleado (obs. 60): su usuario se enlaza a un registro de Personal con cargo «COBRADOR»,
+     * creado a partir de su persona cobradora. La persona se mantiene: es la que tienen asignada los edificios
+     * y la que firma las cobranzas. Devuelve el Personal (null si el usuario no es cobrador).
+     */
+    public function enlazarPersonal(User $usuario): ?\App\Models\Personal
+    {
+        $persona = $usuario->persona;
+        if (! $persona || ! $usuario->hasRole('Cobrador')) {
+            return null;
+        }
+        if ($usuario->personal_id) {
+            return $usuario->personal;
+        }
+
+        $personal = \App\Models\Personal::firstOrCreate(['ci' => $persona->numero_documento], [
+            'cargo_id' => \App\Models\Cargo::firstOrCreate(['nombre' => 'COBRADOR'])->id,
+            'profesion_id' => \App\Models\Profesion::firstOrCreate(['nombre' => 'COBRADOR'])->id,
+            'nombres' => $persona->nombres ?: $persona->nombre_completo,
+            'apellidos' => trim("{$persona->primer_apellido} {$persona->segundo_apellido}") ?: '-',
+            'telefono' => $persona->telefono_celular, 'correo' => $persona->correo_personal,
+            'fecha_ingreso' => today()->toDateString(),
+        ]);
+        $usuario->forceFill(['personal_id' => $personal->id])->save();
+
+        return $personal;
+    }
+
     // ------------------------------------------------------------------ ruta
 
     /** Edificios del cobrador con lo que tiene por cobrar, en el orden de la ruta óptima desde la oficina. */

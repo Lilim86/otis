@@ -28,6 +28,11 @@ class InventarioService
                 throw ValidationException::withMessages(['cantidad' => 'Saldo insuficiente en el almacén para esta salida (hay '.(float) $saldo.').']);
             }
 
+            // Solo las herramientas se prestan y se devuelven; material y repuesto salen como consumo (obs. 55).
+            if (in_array($datos['motivo'] ?? null, ['PRESTAMO', 'DEVOLUCION'], true) && $insumo->tipo !== 'HERRAMIENTA') {
+                throw ValidationException::withMessages(['motivo' => 'Solo las herramientas se prestan y se devuelven. «'.$insumo->descripcion.'» es '.mb_strtolower(config("sofia.tipos_insumo.{$insumo->tipo}", (string) $insumo->tipo)).': regístralo como consumo.']);
+            }
+
             // Una devolución solo puede ser de lo que esa persona tiene prestado.
             if (($datos['motivo'] ?? null) === 'DEVOLUCION') {
                 $debe = $this->enPoderDe($datos['personal_id'] ?? 0, $insumo->id);
@@ -73,7 +78,8 @@ class InventarioService
     public function herramientasEnPoder(): array
     {
         $filas = MovimientoAlmacen::with(['personal:id,nombres,apellidos', 'insumo:id,codigo,descripcion', 'almacen:id,nombre'])
-            ->whereIn('motivo', ['PRESTAMO', 'DEVOLUCION'])->where('estado_registro', '!=', 'ANL')->whereNotNull('personal_id')->get();
+            ->whereIn('motivo', ['PRESTAMO', 'DEVOLUCION'])->where('estado_registro', '!=', 'ANL')->whereNotNull('personal_id')
+            ->whereHas('insumo', fn ($q) => $q->where('tipo', 'HERRAMIENTA'))->get();
 
         return $filas->groupBy(fn ($m) => $m->personal_id.'-'.$m->insumo_id)->map(function ($grupo) {
             $debe = (float) $grupo->where('motivo', 'PRESTAMO')->sum('cantidad') - (float) $grupo->where('motivo', 'DEVOLUCION')->sum('cantidad');

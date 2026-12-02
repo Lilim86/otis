@@ -97,6 +97,12 @@ class User extends Authenticatable
         return $this->belongsTo(Persona::class, 'persona_id');
     }
 
+    /** Técnico = usuario enlazado a un Personal que cumple la regla única de técnico (cargo técnico, activo). */
+    public function esTecnico(): bool
+    {
+        return $this->personal_id !== null && (bool) $this->personal?->esTecnico();
+    }
+
     /** Usa el portal del cobrador: tiene el rol y está enlazado a su persona cobradora. */
     public function esCobrador(): bool
     {

@@ -51,8 +51,10 @@ class PermisosSeeder extends Seeder
     {
         $areas = [
             'Planificación' => ['paises', 'departamentos', 'provincias', 'municipios', 'zonas', 'vias-acceso'],
-            'Comercial' => ['empresas', 'edificios', 'contratos', 'cuotas-contrato', 'cobranzas', 'personas', 'pedidos-catalogo'],
-            'Técnico' => ['ingenieria', 'visitas-mantenimiento', 'clasificadores-tecnicos', 'equipos', 'ordenes-mantenimiento', 'emergencias', 'contratos-tecnicos'],
+            // Comercial ya no opera cobranzas (obs. 59): solo las consulta, como todo lo demás.
+            'Comercial' => ['empresas', 'edificios', 'contratos', 'cuotas-contrato', 'personas', 'pedidos-catalogo', 'productos-catalogo'],
+            // contratos-tecnicos es de RRHH (obs. 59).
+            'Técnico' => ['ingenieria', 'visitas-mantenimiento', 'clasificadores-tecnicos', 'equipos', 'ordenes-mantenimiento', 'emergencias'],
             'Almacenes' => ['almacenes', 'insumos', 'grupos-bienes', 'movimientos-almacen', 'compras', 'facturas-proveedor'],
             'Financiero' => ['bancos', 'cuentas-bancarias', 'comprobantes', 'pagos-clientes', 'ingresos-tesoreria', 'traspasos-cuentas', 'ordenes-cancelacion', 'fondos-rendir', 'rendiciones-fondo', 'cobranzas'],
             'Recursos Humanos' => ['cargos', 'profesiones', 'personal', 'planillas', 'asistencias', 'ausencias', 'contratos-tecnicos'],
@@ -96,5 +98,10 @@ class PermisosSeeder extends Seeder
         }
 
         Role::firstOrCreate(['name' => 'Consulta', 'guard_name' => 'web'])->syncPermissions($consulta);
+
+        // Gerencia (obs. 59): consulta todo, la ingeniería y los reportes (que salen de lo que puede ver)
+        // y recibe los avisos de las citas que agenda Secretaría (citas.ver + CitaController::exigirGerente).
+        Role::firstOrCreate(['name' => 'Gerencia', 'guard_name' => 'web'])
+            ->syncPermissions($consulta->merge(Permission::where('name', 'like', 'ingenieria.%')->orWhere('name', 'citas.ver')->pluck('name'))->unique());
     }
 }

@@ -56,7 +56,7 @@ class ComprobantesYExtrasApiTest extends TestCase
 
         $this->cliente = User::factory()->create(['empresa_id' => $this->empresa->id]);
         $this->cliente->assignRole('Cliente');
-        $this->tecnico = Personal::create(['cargo_id' => Cargo::create(['nombre' => 'TEC'])->id, 'profesion_id' => Profesion::create(['nombre' => 'ING'])->id, 'ci' => '9', 'nombres' => 'Luis', 'apellidos' => 'Paz']);
+        $this->tecnico = Personal::create(['cargo_id' => Cargo::create(['nombre' => 'TECNICO'])->id, 'profesion_id' => Profesion::create(['nombre' => 'ING'])->id, 'ci' => '9', 'nombres' => 'Luis', 'apellidos' => 'Paz']);
     }
 
     private function cobranza(array $extra = []): Cobranza

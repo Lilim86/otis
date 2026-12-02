@@ -8,9 +8,10 @@ import { almacenesModulos } from './almacenes'
 import { financiero } from './financiero'
 import { secretaria } from './secretaria'
 import { seguridad } from './seguridad'
+import { administrativos } from './administrativos'
 
 const porClave = (lista) => Object.fromEntries(lista.map((m) => [m.clave, m]))
-const todos = [personas, paises, ...geografia, ...rrhh, ...comercial, ...tecnico, ...almacenesModulos, ...financiero, ...secretaria, ...seguridad]
+const todos = [personas, paises, ...geografia, ...rrhh, ...comercial, ...tecnico, ...almacenesModulos, ...financiero, ...secretaria, ...seguridad, ...administrativos]
 
 // Menú lateral agrupado como el del SOFIA. Para sumar un módulo: crear su archivo y agregarlo aquí.
 export const modulos = todos
@@ -33,6 +34,8 @@ const REPORTE_DE_MODULO = {
   cobranzas: 'cobranzas',
   'pagos-clientes': 'pagos_clientes',
   'cuentas-bancarias': 'cuentas_bancarias',
+  compras: 'compras',
+  'ordenes-mantenimiento': 'ordenes_mantenimiento',
   personal: 'personal',
   citas: 'agenda',
   paises: 'ubicaciones',
@@ -50,10 +53,10 @@ const de = (...claves) => claves.map((c) => modulosPorClave[c])
 
 // `enlaces` son pantallas propias (no CRUD) que viven dentro del mismo grupo del menú.
 export const menu = [
-  { grupo: 'Comercial', items: de('empresas', 'edificios', 'contratos', 'cuotas-contrato', 'pedidos-catalogo', 'personas') },
+  { grupo: 'Comercial', items: de('empresas', 'edificios', 'contratos', 'cuotas-contrato', 'pedidos-catalogo', 'productos-catalogo', 'personas') },
   {
     grupo: 'Técnico',
-    items: de('emergencias', 'equipos', 'visitas-mantenimiento'),
+    items: de('emergencias', 'equipos', 'visitas-mantenimiento', 'ordenes-mantenimiento', 'clasificadores-tecnicos'),
     enlaces: [
       { titulo: 'Bandeja de emergencias', ruta: 'emergencias-bandeja', permiso: 'emergencias.ver' },
       { titulo: 'Mi ruta', ruta: 'tecnico-ruta', soloTecnico: true },
@@ -63,12 +66,12 @@ export const menu = [
   },
   {
     grupo: 'Almacenes',
-    items: de('grupos-bienes', 'almacenes', 'insumos', 'movimientos-almacen'),
+    items: de('grupos-bienes', 'almacenes', 'insumos', 'movimientos-almacen', 'compras', 'facturas-proveedor'),
     enlaces: [{ titulo: 'Herramientas en poder', ruta: 'herramientas', permiso: 'movimientos-almacen.ver' }],
   },
   {
     grupo: 'Financiero',
-    items: de('cobranzas', 'pagos-clientes', 'cuentas-bancarias', 'bancos'),
+    items: de('cobranzas', 'pagos-clientes', 'ingresos-tesoreria', 'traspasos-cuentas', 'ordenes-cancelacion', 'fondos-rendir', 'rendiciones-fondo', 'cuentas-bancarias', 'bancos'),
     enlaces: [
       { titulo: 'Tesorería: cobros de cobradores', ruta: 'tesoreria-cobros', permiso: 'ingresos-tesoreria.ver' },
       { titulo: 'Análisis de cobranza', ruta: 'cobranza-analisis', permiso: 'cobranzas.ver' },
@@ -76,7 +79,7 @@ export const menu = [
   },
   {
     grupo: 'Recursos humanos',
-    items: de('personal', 'asistencias', 'ausencias', 'cargos', 'profesiones'),
+    items: de('personal', 'contratos-tecnicos', 'asistencias', 'ausencias', 'cargos', 'profesiones'),
     enlaces: [
       { titulo: 'Planillas de sueldos', ruta: 'rrhh-planillas', permiso: 'planillas.ver' },
       { titulo: 'Legajo y finiquito', ruta: 'rrhh-legajo', permiso: 'personal.ver' },
@@ -84,5 +87,12 @@ export const menu = [
   },
   { grupo: 'Secretaría', items: de('citas') },
   { grupo: 'Planificación', items: de('paises', 'departamentos', 'provincias', 'municipios', 'zonas', 'vias-acceso') },
-  { grupo: 'Seguridad', items: de('usuarios') },
+  {
+    grupo: 'Seguridad',
+    items: de('usuarios'),
+    enlaces: [
+      { titulo: 'Roles y permisos', ruta: 'seguridad-roles', permiso: 'seguridad.administrar' },
+      { titulo: 'Bitácora de accesos', ruta: 'seguridad-accesos', permiso: 'seguridad.administrar' },
+    ],
+  },
 ]

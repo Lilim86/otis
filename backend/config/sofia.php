@@ -26,7 +26,7 @@ return [
         'BENEFICIARIO' => 'Beneficiario',
         'COBRADOR' => 'Cobrador',
         'CONTACTO_CLIENTE' => 'Contacto del cliente (técnico o de cobranza)',
-        'TECNICO' => 'Técnico',
+        // TECNICO se quitó (obs. 60): nadie lo usaba; los técnicos son Personal con cargo técnico.
     ],
 
     'tipos_empresa' => [
@@ -92,14 +92,17 @@ return [
     'pagos' => [
         'cuenta_destino' => env('PAGOS_CUENTA_DESTINO'),
         'banco' => env('PAGOS_BANCO', 'Banco por definir'),
-        'titular' => env('PAGOS_TITULAR', 'CGI Bolivia (cuenta de pruebas)'),
+        // El cliente ve la razón social de la empresa como titular (obs. 34); se cambia con EMPRESA_RAZON_SOCIAL.
+        // PAGOS_TITULAR queda solo como referencia interna de quién figura en el banco (la cuenta de pruebas).
+        'titular' => env('EMPRESA_RAZON_SOCIAL', 'Compañía Comercial General Industrial Limitada'),
+        'titular_interno' => env('PAGOS_TITULAR'),
         'moneda' => 'BOB',
         // QR de cobro. El sistema lo genera solo, con el monto de cada cuota (QrCobroService::tarjeta).
         // Cobranzas puede cambiar estos datos o subir la imagen oficial que le da el banco.
         'qr' => [
             'banco' => 'Banco Unión S.A.',
             'cuenta' => '10000067980637',
-            'titular' => 'Matthew Flores',
+            'titular' => env('EMPRESA_RAZON_SOCIAL', 'Compañía Comercial General Industrial Limitada'),
             'glosa' => 'C G I LTDA',
             'monto' => null, // sin monto fijo: cada cuota genera su QR con su monto
             'vence' => '2028-11-03',

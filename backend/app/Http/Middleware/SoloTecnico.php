@@ -11,7 +11,8 @@ class SoloTecnico
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (! $request->user()?->personal_id) {
+        // Un cobrador también es Personal: solo entra quien cumple la regla de técnico.
+        if (! $request->user()?->esTecnico()) {
             return response()->json(['message' => 'Esta cuenta no está vinculada a un técnico del personal.'], 403);
         }
 

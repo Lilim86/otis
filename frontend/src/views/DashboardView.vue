@@ -46,7 +46,7 @@ onMounted(async () => {
       </div>
       <div class="rounded-lg bg-white p-4 shadow-sm">
         <p class="text-sm text-slate-500">Dólar (Bs)</p>
-        <p class="text-3xl font-bold text-marca-900">{{ resumen.dolar_bob ?? 's/d' }}</p>
+        <p class="text-3xl font-bold text-marca-900">{{ resumen.dolar_bob != null ? bs(resumen.dolar_bob) : 's/d' }}</p>
         <p v-if="resumen.dolar_bob === null" class="text-xs text-slate-500">Servicio externo sin respuesta</p>
       </div>
     </div>

@@ -95,14 +95,34 @@ export const tecnico = [
     servicio: equiposSofia,
     aprobacion: true,
     busqueda: 'Buscar por código, descripción, marca o modelo',
+    // Precio en 0 = todavía no se calculó (obs. 17): el botón lo calcula desde el precio de compra FOB.
+    accionesFila: [
+      {
+        etiqueta: 'Calcular precio',
+        permiso: 'equipos.editar',
+        recargar: true,
+        visible: (f) => !(Number(f.precio_venta_cliente_bs) > 0) && f.estado_registro !== 'ANL',
+        async ejecutar(f) {
+          const fob = window.prompt(`Precio de compra FOB de ${f.codigo} (Bs):`, Number(f.precio_compra_fob_bs) > 0 ? f.precio_compra_fob_bs : '')
+          if (fob === null || !(Number(fob) > 0)) return
+          const precios = await equiposSofia.calcularPrecios({ precio_compra_fob_bs: Number(fob) })
+          // Se mandan los obligatorios y los insumos básicos que ya tiene (si no, se borrarían).
+          const insumos = (f.insumos_basicos ?? []).map((i) => ({ insumo_id: i.id, cantidad: i.pivot?.cantidad ?? 1 }))
+          await equiposSofia.actualizar(f.id, { codigo: f.codigo, descripcion: f.descripcion, insumos_basicos: insumos, ...precios })
+          return `Precio al cliente: ${bs(precios.precio_venta_cliente_bs)}`
+        },
+      },
+    ],
     columnas: [
       { clave: 'codigo', etiqueta: 'Código' },
       { clave: 'descripcion', etiqueta: 'Equipo' },
       { clave: 'edificio', etiqueta: 'Edificio', valor: (f) => f.edificio?.denominacion ?? '—' },
+      // El cliente es el dueño del edificio donde está el equipo.
+      { clave: 'cliente', etiqueta: 'Cliente', valor: (f) => f.edificio?.empresa?.denominacion ?? '—' },
       { clave: 'marca', etiqueta: 'Marca' },
       { clave: 'modelo', etiqueta: 'Modelo' },
       { clave: 'paradas', etiqueta: 'Paradas' },
-      { clave: 'precio_venta_cliente_bs', etiqueta: 'Precio cliente', valor: (f) => bs(f.precio_venta_cliente_bs) },
+      { clave: 'precio_venta_cliente_bs', etiqueta: 'Precio cliente', valor: (f) => (Number(f.precio_venta_cliente_bs) > 0 ? bs(f.precio_venta_cliente_bs) : 'Sin calcular') },
     ],
     filtros: [],
     secciones: [

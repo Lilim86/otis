@@ -123,6 +123,7 @@ export const traspasosCuentas = conAprobacion('traspasos-cuentas')
 export const fondosRendir = conAprobacion('fondos-rendir')
 export const rendicionesFondo = conAprobacion('rendiciones-fondo')
 export const contratosTecnicos = conAprobacion('contratos-tecnicos')
+export const productosCatalogo = crearServicioCrud('productos-catalogo')
 
 export const conciliacion = (params) => http.get('/api/tesoreria/conciliacion', { params }).then((r) => r.data.data)
 
