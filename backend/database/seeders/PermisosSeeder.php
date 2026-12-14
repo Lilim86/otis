@@ -116,10 +116,10 @@ class PermisosSeeder extends Seeder
 
         Role::firstOrCreate(['name' => 'Consulta', 'guard_name' => 'web'])->syncPermissions($consulta);
 
-        // Gerencia (obs. 59): consulta todo, la ingeniería y los reportes (que salen de lo que puede ver)
+        // Gerencia (obs. 59): consulta todo (también la ingeniería, sin aplicar cambios) y los reportes (que salen de lo que puede ver)
         // y recibe los avisos de las citas que agenda Secretaría (citas.ver + CitaController::exigirGerente).
         Role::firstOrCreate(['name' => 'Gerencia', 'guard_name' => 'web'])
-            ->syncPermissions($consulta->merge(Permission::where('name', 'like', 'ingenieria.%')->orWhere('name', 'citas.ver')->pluck('name'))->unique());
+            ->syncPermissions($consulta->merge(['ingenieria.ver', 'citas.ver'])->unique());
     }
 
     /**

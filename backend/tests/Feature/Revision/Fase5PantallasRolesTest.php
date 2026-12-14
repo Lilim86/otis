@@ -76,6 +76,11 @@ class Fase5PantallasRolesTest extends TestCase
         $this->getJson('/api/cobranzas')->assertOk();
         $this->getJson('/api/ingenieria/confiabilidad')->assertStatus(200);
         $this->postJson('/api/empresas', ['denominacion' => 'X'])->assertForbidden();
+        // Los reportes se abren a quien ve el módulo (antes daban 403 a todos menos al super admin).
+        $this->getJson('/api/reportes/cobranzas')->assertUnprocessable(); // pasa el permiso; falta solo agrupar_por
+        $this->getJson('/api/pedidos-catalogo/estadisticas')->assertOk();
+        // Ingeniería: la ve, pero no aplica rutas ni asignaciones.
+        $this->postJson('/api/ingenieria/rutas/aplicar', [])->assertForbidden();
 
         // Un rol cualquiera (Comercial) no recibe los avisos del gerente.
         $this->conRol('Comercial');

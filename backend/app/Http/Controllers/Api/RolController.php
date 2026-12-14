@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -17,7 +18,7 @@ class RolController extends Controller
 
     public function index(): JsonResponse
     {
-        return response()->json(['data' => Role::with('permissions:id,name')->withCount('users')->orderBy('name')->get()->map(fn ($r) => $this->formato($r))]);
+        return response()->json(['data' => $this->conUsuarios(Role::with('permissions:id,name'))->orderBy('name')->get()->map(fn ($r) => $this->formato($r))]);
     }
 
     public function store(Request $request): JsonResponse
@@ -31,7 +32,7 @@ class RolController extends Controller
 
     public function show(string $id): JsonResponse
     {
-        return response()->json(['data' => $this->formato(Role::with('permissions')->withCount('users')->findOrFail($id))]);
+        return response()->json(['data' => $this->formato($this->conUsuarios(Role::with('permissions'))->findOrFail($id))]);
     }
 
     public function update(Request $request, string $id): JsonResponse
@@ -58,6 +59,16 @@ class RolController extends Controller
         $rol->delete();
 
         return response()->json(null, 204);
+    }
+
+    /**
+     * Cuenta los usuarios de cada rol. No se usa withCount('users'): Spatie arma esa relación con el guard activo,
+     * que en la API es «sanctum» (sin modelo de usuario) y rompe la consulta.
+     */
+    private function conUsuarios($consulta)
+    {
+        return $consulta->addSelect(['roles.*', 'users_count' => DB::table('model_has_roles')
+            ->selectRaw('COUNT(*)')->whereColumn('model_has_roles.role_id', 'roles.id')]);
     }
 
     /** Permisos agrupados por módulo, para armar la matriz de privilegios. */
@@ -99,7 +110,7 @@ class RolController extends Controller
             'id' => $rol->id,
             'name' => $rol->name,
             'permisos' => $rol->permissions->pluck('name')->sort()->values(),
-            'usuarios' => $rol->users_count ?? null,
+            'usuarios' => isset($rol->users_count) ? (int) $rol->users_count : null,
         ];
     }
 }

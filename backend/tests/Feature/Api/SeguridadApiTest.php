@@ -124,6 +124,11 @@ class SeguridadApiTest extends TestCase
         $this->seed(PermisosSeeder::class);
         Sanctum::actingAs($admin);
         $ana = $this->usuario('ana');
+        $ana->assignRole('Consulta');
+
+        // El listado cuenta los usuarios de cada rol (con withCount('users') daba 500 bajo el guard sanctum).
+        $roles = collect($this->getJson('/api/seguridad/roles')->assertOk()->json('data'));
+        $this->assertSame(1, $roles->firstWhere('name', 'Consulta')['usuarios']);
 
         $id = $this->postJson('/api/seguridad/roles', ['name' => 'Auditor externo', 'permisos' => ['cobranzas.ver', 'cobranzas.crear']])->assertCreated()
             ->assertJsonPath('data.permisos', ['cobranzas.crear', 'cobranzas.ver'])->json('data.id');

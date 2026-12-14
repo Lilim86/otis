@@ -120,7 +120,7 @@ onMounted(cargarResumen)
       <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-lg bg-white p-4 shadow-sm">
           <p class="text-xs uppercase tracking-wide text-slate-500">Rutas de hoy</p>
-          <p class="mt-1 text-3xl font-bold text-emerald-700">−{{ num(resumen.rutas_hoy.ahorro_km) }} km</p>
+          <p class="mt-1 text-3xl font-bold text-emerald-700">{{ resumen.rutas_hoy.ahorro_km > 0 ? '−' : '' }}{{ num(resumen.rutas_hoy.ahorro_km) }} km</p>
           <p class="text-xs text-slate-500">{{ num(resumen.rutas_hoy.km_antes) }} → {{ num(resumen.rutas_hoy.km_despues) }} km · {{ num(resumen.rutas_hoy.ahorro_minutos / 60) }} h menos · {{ bs(resumen.rutas_hoy.ahorro_bs) }}</p>
         </div>
         <div class="rounded-lg bg-white p-4 shadow-sm">
@@ -205,7 +205,7 @@ onMounted(cargarResumen)
       <div v-for="(r, i) in plan?.rutas ?? []" :key="r.tecnico_id" class="rounded-lg bg-white p-4 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="font-semibold" :style="{ color: COLORES[i % COLORES.length] }">{{ r.tecnico }} · {{ r.visitas }} visita(s)</h3>
-          <span class="text-sm">{{ num(r.km_antes) }} → <strong>{{ num(r.km_despues) }} km</strong> <span class="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">−{{ num(r.ahorro_pct) }}%</span> · {{ num(r.minutos_antes / 60) }} → {{ num(r.minutos_despues / 60) }} h de jornada</span>
+          <span class="text-sm">{{ num(r.km_antes) }} → <strong>{{ num(r.km_despues) }} km</strong> <span v-if="r.ahorro_pct > 0" class="ml-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">−{{ num(r.ahorro_pct) }}%</span> · {{ num(r.minutos_antes / 60) }} → {{ num(r.minutos_despues / 60) }} h de jornada</span>
         </div>
         <ol class="mt-2 grid gap-1 text-sm sm:grid-cols-2">
           <li v-for="(p, j) in r.optima" :key="p.id" class="flex gap-2"><span class="w-5 text-right font-bold text-slate-400">{{ j + 1 }}.</span> {{ p.edificio }} <span class="text-xs text-slate-400">{{ p.cliente }}</span></li>

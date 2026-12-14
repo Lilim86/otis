@@ -169,6 +169,7 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo, $soloLectura)
     // Pedidos del catálogo: los crea el cliente desde su portal; la empresa solo los consulta y atiende.
     Route::middleware('permiso')->group(function () {
         Route::get('pedidos-catalogo/papelera', [PedidoCatalogoController::class, 'papelera']);
+        Route::get('pedidos-catalogo/estadisticas', [PedidoCatalogoController::class, 'estadisticas']);
         Route::apiResource('pedidos-catalogo', PedidoCatalogoController::class)->only(['index', 'show', 'update'])->names('api.pedidos-catalogo');
     });
 
@@ -178,11 +179,11 @@ Route::middleware('auth:sanctum')->group(function () use ($modulo, $soloLectura)
     Route::get('catalogos', [CatalogoController::class, 'index']);
     Route::get('dashboard/resumen', [DashboardController::class, 'resumen']);
     // Reportes: cada uno exige ver el módulo del que sale (antes bastaba con iniciar sesión).
-    Route::get('reportes/seguimiento', [InformeController::class, 'seguimiento'])->middleware('can:modulo,cobranzas,cuotas-contrato');
-    Route::get('reportes/cobranzas', [InformeController::class, 'cobranzas'])->middleware('can:modulo,cobranzas');
-    Route::get('reportes/inventario', [InformeController::class, 'inventario'])->middleware('can:modulo,insumos,almacenes');
+    Route::get('reportes/seguimiento', [InformeController::class, 'seguimiento'])->middleware("can:modulo,'cobranzas','cuotas-contrato'");
+    Route::get('reportes/cobranzas', [InformeController::class, 'cobranzas'])->middleware("can:modulo,'cobranzas'");
+    Route::get('reportes/inventario', [InformeController::class, 'inventario'])->middleware("can:modulo,'insumos','almacenes'");
     Route::get('alertas', [InformeController::class, 'alertas']); // el permiso depende del tipo (ver InformeController)
-    Route::get('reportes/kardex', [ReporteController::class, 'kardexPdf'])->middleware('can:modulo,insumos,movimientos-almacen');
+    Route::get('reportes/kardex', [ReporteController::class, 'kardexPdf'])->middleware("can:modulo,'insumos','movimientos-almacen'");
     // Reportes combinados de tablas, según los módulos que el rol puede ver.
     Route::get('reportes/combinados', [ReporteCombinadoController::class, 'catalogo']);
     Route::get('reportes/combinados/{clave}', [ReporteCombinadoController::class, 'ver']);
